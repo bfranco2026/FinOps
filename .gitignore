@@ -1,0 +1,83 @@
+# .NET Core
+bin/
+obj/
+Debug/
+Release/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+*.log
+*.vs/
+.vs/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+**/appsettings*.json
+
+# ASP.NET Core
+wwwroot/lib/
+node_modules/
+
+# Visual Studio Code
+.vscode/
+.history/
+
+# Rider
+.idea/
+*.sln.iml
+
+# Angular / Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+/dist
+/tmp
+/out-tsc
+
+# TypeScript
+*.tsbuildinfo
+
+# IDE / editor
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Build outputs
+*.dll
+*.exe
+*.pdb
+*.app
+*.appref-ms
+*.cache
+
+# Angular CLI
+.angular/
+
+# environment files
+.env
+.env.*
+
+# Logs
+logs/
+*.log
+
+# Generated files
+coverage/
+coverage-final.json
+
+# Misc
+npm-debug.log*
+
+# MyFiles
+backup/
+temp/
