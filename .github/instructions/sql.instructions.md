@@ -9,7 +9,7 @@ These rules apply to all `.sql` files (schema, migrations `schema.sql`, views, s
 procedures, functions, scripts) and complement `.github/copilot-instructions.md`.
 Target: **Microsoft SQL Server**, accessed by an **EF Core / .NET** backend, deployed
 on **IIS**. EF Core migrations are the source of truth; a generated `schema.sql` is the
-manual-deployment artifact.
+manual-deployment artifact. See also `dotnet-architecture-good-practices.instructions.md` for application-layer considerations.
 
 ## Naming Conventions
 - Use **PascalCase** for objects (aligns with C#/EF Core); **singular** table names

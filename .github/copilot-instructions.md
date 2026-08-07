@@ -15,7 +15,7 @@ Every application in this organization MUST use:
 | Backend          | **ASP.NET Core (.NET 8 LTS or newer)** — REST API               |
 | Frontend         | **Angular (latest LTS) + TypeScript** (strict mode)             |
 | Hosting          | **Windows Server / IIS** for both API and frontend              |
-| Authentication   | **SSO via Active Directory / Entra ID** (no manual profile selection) |
+| Authentication   | **SSO via Active Directory** (no manual profile selection)      |
 
 Do **not** introduce external PaaS/BaaS dependencies (Supabase, Vercel, Firebase,
 PostgreSQL, serverless edge functions, third-party CDNs, etc.). Everything must run

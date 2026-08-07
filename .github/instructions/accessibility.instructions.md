@@ -6,7 +6,7 @@ applyTo: '**/*.html, **/*.ts, **/*.scss, **/*.css'
 # Accessibility (WCAG 2.2 AA) — Frontend Instructions
 
 Accessibility rules for the Angular frontend. Target: **WCAG 2.2 Level AA**. These
-layer with `angular.instructions.md` and `styles.instructions.md`. Treat accessibility
+layer with `angular-tailwind.instructions.md` and `styles.instructions.md`. Treat accessibility
 as a functional requirement, not an afterthought.
 
 ## Semantics & Structure
@@ -50,7 +50,7 @@ as a functional requirement, not an afterthought.
 ## Angular-Specific
 - Prefer the **Angular CDK a11y** utilities (`FocusTrap`, `LiveAnnouncer`,
   `cdkTrapFocus`, `A11yModule`) for focus management and announcements.
-- Use the chosen UI library's accessible components (Angular Material / PrimeNG) rather
+- Use the chosen UI library's accessible components rather
   than reinventing accessible widgets.
 - Set the document `lang` and update page titles on navigation for screen readers.
 

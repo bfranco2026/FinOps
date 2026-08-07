@@ -1,0 +1,47 @@
+﻿This report provides the daily reservation usage data and application details for last 7 days.
+Please note that the data may be delayed by up to 24 hours. All dates are in UTC.
+
+
+Report period,From 07/31/2026 to 08/07/2026
+Reservation name,RI_VM_Shared_1y_Standard_f4s_v2
+Reservation order ID,9905042c-acaa-4d3f-b92e-f521b0eb3429
+Reservation ID,f170c746-0493-4cb8-ac37-a76274658d35
+Product name,Standard_F4s_v2
+Region,eastus
+Reservation quantity,1
+
+
+Daily reservation usage data (in percentage)
+Date,Minimum reservation usage percentage,Average reservation usage percentage,Maximum reservation usage percentage
+07/31/2026,100,100,100
+08/01/2026,100,100,100
+08/02/2026,100,100,100
+08/03/2026,100,100,100
+08/04/2026,100,100,100
+08/05/2026,100,100,100
+08/06/2026,100,100,100
+08/07/2026,100,100,100
+
+
+Reservation application details (This table provides information regarding the resources that received the reservation discount)
+Date,Subscription ID,Resource group,Resource name,ARM Sku Name,Reservation applied quantity,Instance size flexibility ratio,Normalized quantity
+07/31/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,1,1,1
+07/31/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,23,1,23
+08/01/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,21,1,21
+08/01/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,3,1,3
+08/02/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,1,1,1
+08/02/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,23,1,23
+08/03/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,23,1,23
+08/03/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,1,1,1
+08/04/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,23,1,23
+08/04/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,1,1,1
+08/05/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,24,1,24
+08/06/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,23,1,23
+08/06/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,RG-CISCO-SECUREACCESS-CONNETOR,AZR-CISCO-CONNECTOR-PRIMARY-2,Standard_F4s_v2,1,1,1
+08/07/2026,2c2eb57d-8da3-4a24-926a-027d2a66de42,MRG-CISCO-MERAKI-VMX-20240222144911,AZR-MerakiVMX01-US-E,Standard_F4s_v2,7,1,7
+
+
+Column definitions
+Quantity used: Resource quantity that received RI benefit
+Instance size flexibility ratio: Ratio to convert instance quantity to reservation quantity
+Normalized quantity used: Reservation quantity that applied to this resource's usage on the selected date

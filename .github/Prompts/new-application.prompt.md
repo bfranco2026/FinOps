@@ -18,7 +18,7 @@ company standard defined in `.github/copilot-instructions.md`:
 - **Backend:** ASP.NET Core (.NET 8 LTS or newer), REST API
 - **Frontend:** Angular (latest LTS) + TypeScript (strict mode)
 - **Hosting:** Windows Server / IIS (API + frontend), fully self-contained
-- **Auth:** SSO via Active Directory / Entra ID with role-based access control
+- **Auth:** SSO via Active Directory
 
 Do **not** introduce external PaaS/BaaS/CDN dependencies (Supabase, Vercel, Firebase,
 PostgreSQL, serverless edge functions, public CDNs). Everything runs on internal IIS.

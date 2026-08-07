@@ -1,42 +1,38 @@
 ---
-description: 'SCSS/CSS design-system, theming and responsive/premium UI standards for the company Angular frontend.'
+description: 'CSS/SCSS styling, theming, design tokens, and responsive UI standards for the company frontend.'
 applyTo: '**/*.scss, **/*.css'
 ---
 
-# Styles (SCSS / CSS) — Design System & Premium UI Instructions
+# Styling & Design Tokens — CSS/SCSS Instructions
 
-Rules for all stylesheets in the Angular frontend. Goal: consistent, accessible,
+Rules for all stylesheets in the frontend. Goal: consistent, accessible,
 "premium-grade" UI across every application. These layer with
 `angular-tailwind.instructions.md`, `accessibility.instructions.md`, and
 `.github/copilot-instructions.md`.
 
-## UI Library & Design System
-- Use the **company standard UI library** 
-- Use Angular Material as the standard component library.
-- Do not restyle library components ad hoc — **theme them centrally** via the
-  library's theming API (Material theming) so branding is uniform.
-- Define a single **design-token layer** (SCSS variables / CSS custom properties) for
+## Design System & Theming
+- Define a single **design-token layer** (CSS custom properties) for
   colors, spacing, typography, radius, shadows, and z-index. Components consume tokens,
   never hardcoded hex values or magic numbers.
+- Token structure must be framework-agnostic and reusable across projects.
 
 ## Theming & Dark Mode
 - Implement theming with **CSS custom properties** so light/dark and brand themes can
   switch at runtime without rebuilds.
 - Provide a **dark mode** and respect `prefers-color-scheme`. Never hardcode
   foreground/background colors outside the token layer.
+- Define tokens for both light and dark variants in a centralized tokens file (CSS or preprocessor).
 
 ## Structure & Conventions
-- TailwindCSS is the primary styling solution.
-- Use SCSS only for:
-  Design Tokens
-  Complex reusable animations
-  Runtime themes
-  Cases where Tailwind becomes impractical.
+- Use **CSS custom properties** as the primary styling foundation.
+- Use SCSS/SASS only for:
+  - Complex reusable animations
+  - Mixin logic for consistent patterns
+  - Cases where CSS custom properties alone become impractical
 - Follow a consistent class convention (**BEM** recommended: `block__element--modifier`).
-- Prefer component-scoped styles (Angular's view encapsulation); avoid global leakage.
-  Avoid `::ng-deep` — if unavoidable, scope it tightly and comment why.
-- Keep specificity low; **avoid `!important`** except documented utility overrides.
-- Use Tailwind utilities.
+- Prefer component-scoped styles; avoid global style leakage.
+  Avoid deep nesting and `::ng-deep` — if unavoidable, scope tightly and comment why.
+- Keep specificity low; **avoid `!important`** except for documented utility overrides.
 
 ## Layout & Responsiveness
 - Build responsive, **mobile-first** layouts using **CSS Grid** and **Flexbox** (and
@@ -54,6 +50,7 @@ Rules for all stylesheets in the Angular frontend. Goal: consistent, accessible,
 - Maintain **WCAG 2.2 AA** color contrast for text and UI components.
 - Never remove focus outlines without providing a clearly visible alternative
   `:focus-visible` style. Ensure interactive targets meet minimum size guidance.
+- Use semantic CSS that supports screen readers and keyboard navigation.
 
 ## Performance
 - Avoid deeply nested selectors and overly broad universal selectors.

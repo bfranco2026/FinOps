@@ -19,7 +19,7 @@ possible:
 - **Database:** Microsoft SQL Server (via EF Core)
 - **Frontend:** Angular (latest LTS) + TypeScript (strict mode)
 - **Hosting:** Windows Server / IIS (API + frontend), fully self-contained
-- **Auth:** SSO via Active Directory / Entra ID with role-based access control
+- **Auth:** SSO via Active Directory
 
 Typical source stacks to expect and replace: React/TSX or other SPA frameworks,
 Supabase, Vercel, Firebase, PostgreSQL, serverless/edge functions, public CDNs.

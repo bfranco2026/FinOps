@@ -1,0 +1,220 @@
+# 🌐 AzureFinOps — Planejamento Modular do Projeto
+
+> Documento validado e reorganizado em módulos, para evolução incremental.
+> Base: Export FOCUS → Blob Storage → Ingestão → SQL Server → API .NET 8 → Angular.
+> Autor: Bruno Franco — IT Specialist (SWM Brasil)
+> Status: fundação em construção (banco + export/import nascendo).
+
+---
+
+## 🎯 Princípios do projeto (regras que não mudam)
+
+1. **Evolução modular**: cada módulo é entregável e testável de forma isolada.
+2. **Fundação primeiro**: nada de dashboard antes de ter dado confiável no banco.
+3. **Zero dependência externa em runtime**: sem CDN, fontes ou libs remotas.
+   Tudo empacotado localmente (frontend e backend). **Todos os gráficos são
+   criados nativamente nos dashboards Angular** (sem Power BI / Grafana).
+4. **Idempotência e rastreabilidade**: toda ingestão é reprocessável sem duplicar.
+5. **Segurança desde o início**: autenticação corporativa (Windows Auth / Entra ID).
+6. **Padrão FOCUS**: base de dados nasce alinhada ao schema FOCUS (multi-cloud ready).
+7. **Versionamento de banco híbrido**:
+   - **EF Core migrations** → ambientes **já em uso** (evolução incremental).
+   - **Schema exportado (script SQL)** → **novos ambientes** (bootstrap rápido).
+
+---
+
+## 🗺️ Visão geral da arquitetura (atualizada)
+
+```text
+Azure Cost Management
+   │  (Export FOCUS por subscription, diário)
+   ▼
+Blob Storage  (container: cost-exports / focus)
+   │  manifest.json + parts (CSV ou Parquet)
+   ▼
+Ingestão (Python OU PowerShell)     ← Módulo 1
+   │  lê manifest → normaliza → staging → merge
+   ▼
+SQL Server (schema cost)            ← Módulo 0
+   │  staging → CostFact → views
+   ▼
+API REST .NET 8 + EF Core          ← Módulo 2
+   │
+   ▼
+Frontend Angular + TypeScript      ← Módulo 3+
+   │  Tailwind / Angular Material / ECharts (locais)
+   │  TODOS os gráficos nativos no dashboard
+   ▼
+Usuário Final
+```
+
+---
+
+## 🧩 Estratégia de versionamento do banco (decisão fixada)
+
+O projeto usa **duas trilhas complementares** para o mesmo schema:
+
+| Cenário | Ferramenta | Como funciona |
+|---------|-----------|---------------|
+| **Ambiente já em uso** | **EF Core migrations** | `Add-Migration` / `Update-Database` aplicam deltas incrementais com histórico e rollback. |
+| **Ambiente novo** | **Schema exportado (script SQL)** | Um `.sql` gerado a partir do estado atual sobe o banco do zero rapidamente. |
+
+**Fluxo recomendado para manter os dois em sincronia:**
+```text
+1. Alterar o modelo EF Core (entidades/DbContext)
+2. Add-Migration <Nome>            → gera a migration
+3. Update-Database                 → aplica em ambiente existente
+4. Script-Migration -Idempotent    → exporta o schema completo/idempotente
+   (ou dotnet ef migrations script) → usado em NOVOS ambientes
+5. Versionar o .sql exportado junto com a migration no Git
+```
+
+> Regra: o **script SQL exportado é sempre gerado a partir das migrations**, nunca
+> editado à mão, para evitar divergência (drift) entre novos e antigos ambientes.
+
+> Observação sobre objetos "não-tabela": views, funções e procedures (ex.:
+> `fn_ExtractResourceGroup`, `usp_MergeStagingToFact`, as 3 views) devem ser
+> versionados como **migrations customizadas** (`migrationBuilder.Sql(...)`) para
+> entrarem tanto no EF quanto no script exportado.
+
+---
+
+## 📦 Estrutura em módulos
+
+### Módulo 0 — Fundação de Dados (SQL Server) ✅ EM ANDAMENTO
+**Objetivo:** base confiável, tipada e idempotente.
+- Schema `cost` (staging, `CostFact`, `IngestionLog`).
+- Função `fn_ExtractResourceGroup`, procedure `usp_MergeStagingToFact`.
+- Views: diário por subscription, custo por aplicação, chargeback por centro de custo.
+- **Versionamento**: modelado no EF Core; views/procedures via `migrationBuilder.Sql`.
+- **Entregáveis**:
+  - Migrations EF Core (ambientes em uso).
+  - `focus_schema_sqlserver.sql` exportado (novos ambientes).
+- **Pré-requisito crítico**: padronização de **tags** (Application, CostCenter,
+  Environment, Owner) em todos os recursos Azure.
+
+### Módulo 1 — Coleta / Ingestão (Export → Blob → SQL) ✅ EM ANDAMENTO
+**Objetivo:** popular o banco automaticamente todo dia.
+- Export FOCUS configurado por subscription (portal / CLI).
+- Ingestão via `collect_azure_costs.py` (lê CSV **ou** Parquet).
+- Idempotência via `manifest.json` + `RowHash`.
+- **Hosting da ingestão**: Azure Function (Timer) **ou** servidor do SQL (Task Scheduler).
+- **Entregável**: pipeline diário funcionando + `IngestionLog` populado.
+
+### Módulo 2 — Backend / API (.NET 8 + EF Core)
+**Objetivo:** expor os dados do banco de forma segura e performática.
+- API REST .NET 8, EF Core (read-mostly sobre as views).
+- Autenticação **Windows Auth / Entra ID**.
+- Endpoints: custo por subscription, por RG, por serviço, por aplicação, forecast.
+- Paginação, cache e payloads enxutos (aprendizado do "Análise de Falhas").
+- **Entregável**: API documentada (Swagger) hospedada no IIS.
+
+### Módulo 3 — Dashboard Principal (Angular)
+**Objetivo:** primeira tela de valor para o usuário.
+- Gasto mês atual, forecast, variação vs mês anterior.
+- Top 10 subscriptions / resource groups / serviços.
+- **Gráficos nativos com ECharts/Highcharts empacotados localmente** (sem BI externo).
+- **Entregável**: dashboard navegável consumindo a API.
+
+### Módulo 4 — Dashboard Advisor
+- Recomendações de economia (Advisor, RIs, Savings Plans, AHB).
+- Requer coleta auxiliar (Azure Advisor / Resource Graph) — novo dataset.
+
+### Módulo 5 — Dashboards Comparativos
+- Mês a mês, período customizado, comparação entre subscriptions/centros de custo.
+
+### Módulo 6 — Dashboard Reservas Azure
+- Reservas e Savings Plans contratados, cobertura e taxa de economia efetiva.
+- Usa `CommitmentDiscountId` do FOCUS (`BilledCost` vs `EffectiveCost`).
+
+### Módulo 7 — Consulta Avançada
+- Filtros dinâmicos (tag, região, serviço, período), export para Excel/CSV.
+
+### Módulo 8 — Reports & E-mail
+- Relatórios agendados (PDF) e envio por e-mail (chargeback mensal por centro de custo).
+
+### Módulo 9 — Administração & Perfil
+- Perfil de usuário, idiomas (i18n), gestão de acesso, parâmetros do sistema.
+
+### Módulo 10 — App Simplificado Mobile
+- Visão executiva reduzida (gasto, forecast, alertas) responsiva/PWA.
+
+---
+
+## 🧭 Roadmap sugerido (ordem de execução)
+
+```text
+Fase 1 (Fundação)   : Módulo 0  + Módulo 1        → dado confiável no banco
+Fase 2 (Exposição)  : Módulo 2                     → API estável
+Fase 3 (Valor)      : Módulo 3                     → primeiro dashboard
+Fase 4 (Expansão)   : Módulos 4, 5, 6             → análises ricas
+Fase 5 (Operação)   : Módulos 7, 8, 9             → consulta, reports, admin
+Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
+```
+
+**Regra de ouro:** não avançar de fase sem o "Definition of Done" da anterior.
+
+---
+
+## ✔️ Definition of Done por fundação (Fase 1)
+
+- [ ] Modelo EF Core criado + primeira migration aplicada.
+- [ ] Script SQL exportado a partir das migrations (para novos ambientes).
+- [ ] Views/procedures versionadas via `migrationBuilder.Sql`.
+- [ ] Tags padronizadas nos recursos Azure (Application/CostCenter no mínimo).
+- [ ] Export FOCUS diário ativo em todas as subscriptions.
+- [ ] Ingestão rodando agendada, com log e reprocessamento validado.
+- [ ] Reconciliação: soma do `BilledCost` bate com o portal (Actual cost).
+- [ ] Documentação (README) + `.env.example` versionados.
+
+---
+
+## 🧱 Decisões técnicas fixadas
+
+| Tema | Decisão | Motivo |
+|------|---------|--------|
+| Formato do export | CSV para começar, Parquet se crescer | Simplicidade → escala |
+| Hosting ingestão | Azure Function (Timer) ou servidor SQL | Cloud-native vs praticidade |
+| Auth backend | Windows Auth / Entra ID | Padrão corporativo SWM |
+| Versionamento schema | **EF migrations (existentes) + script SQL (novos)** | Controle + bootstrap rápido |
+| Gráficos / BI | **Nativos no dashboard Angular (sem Power BI/Grafana)** | Zero dependência externa |
+| Multi-subscription | 1 export FOCUS por subscription | FOCUS não suporta mgmt group |
+| Consolidação por VM | Via tag (Application) | Recursos têm ResourceId distinto |
+
+---
+
+## ⚠️ Riscos e mitigação
+
+- **Drift entre migrations e script exportado** → ambientes divergentes.
+  *Mitigar*: script SQL sempre gerado das migrations, nunca editado à mão.
+- **Tags ausentes/inconsistentes** → dashboards de consolidação quebram.
+  *Mitigar*: Azure Policy para exigir tags; auditoria via Resource Graph.
+- **Diferença de fuso (UTC)** no export → confusão de datas.
+  *Mitigar*: padronizar tudo em UTC no banco; converter só na UI.
+- **Decimais/locale** (o problema do Excel que você viu) → valores errados.
+  *Mitigar*: staging como texto + `TRY_CONVERT` no merge (já previsto).
+- **Crescimento de volume** → carga lenta.
+  *Mitigar*: Parquet + particionamento + índices já definidos.
+- **Dependência externa acidental** (CDN/fonte/lib de gráfico) → viola política.
+  *Mitigar*: build offline, auditar bundle do Angular, libs de chart locais.
+
+---
+
+## 📁 Artefatos já produzidos (fundação)
+
+- `focus_schema_sqlserver.sql` — schema completo exportado (Módulo 0, novos ambientes).
+- `collect_azure_costs.py` — ingestão CSV/Parquet (Módulo 1).
+- `requirements.txt` — dependências Python.
+- `.env.example` — variáveis de ambiente.
+- `Azure-Cost-Control-Procedimento.md` — procedimento operacional.
+
+---
+
+## 🔜 Próximos passos imediatos
+
+1. Modelar o **Módulo 0** no EF Core e gerar a **primeira migration**.
+2. Exportar o **script SQL** a partir dela (validar contra `focus_schema_sqlserver.sql`).
+3. Ativar **um export FOCUS piloto** (1 subscription) e validar ingestão ponta a ponta.
+4. Padronizar **tags** e criar Azure Policy de enforcement.
+5. Fechar a **reconciliação** (banco x portal) antes de subir para API.
+6. Só então iniciar o **Módulo 2 (API .NET 8)**.
