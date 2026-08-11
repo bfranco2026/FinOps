@@ -16,6 +16,9 @@ public class CostFact
     public DateOnly? ChargePeriodEnd { get; set; }
     public string? BillingPeriod { get; set; } // AAAAMM
 
+    // Provedor de nuvem (Azure, AWS, GCP...) - base para o modelo multi-cloud.
+    public string? ProviderName { get; set; }
+
     public string? SubscriptionId { get; set; }
     public string? SubscriptionName { get; set; }
     public string? ResourceGroup { get; set; } // derivado do ResourceId
@@ -44,6 +47,7 @@ public class CostFact
     // Commitment
     public string? CommitmentDiscountId { get; set; }
     public string? CommitmentDiscountType { get; set; }
+    public string? CommitmentDiscountCategory { get; set; }
 
     // Tags mais usadas (extraidas do JSON no MERGE)
     public string? TagEnvironment { get; set; }

@@ -23,6 +23,8 @@ public class CostFactConfiguration : IEntityTypeConfiguration<CostFact>
         b.Property(x => x.ChargePeriodEnd).HasColumnType("date");
         b.Property(x => x.BillingPeriod).HasColumnType("char(6)");
 
+        b.Property(x => x.ProviderName).HasMaxLength(128);
+
         b.Property(x => x.SubscriptionId).HasMaxLength(256);
         b.Property(x => x.SubscriptionName).HasMaxLength(256);
         b.Property(x => x.ResourceGroup).HasMaxLength(256);
@@ -50,6 +52,7 @@ public class CostFactConfiguration : IEntityTypeConfiguration<CostFact>
 
         b.Property(x => x.CommitmentDiscountId).HasMaxLength(512);
         b.Property(x => x.CommitmentDiscountType).HasMaxLength(128);
+        b.Property(x => x.CommitmentDiscountCategory).HasMaxLength(128);
 
         b.Property(x => x.TagEnvironment).HasColumnName("Tag_Environment").HasMaxLength(128);
         b.Property(x => x.TagApplication).HasColumnName("Tag_Application").HasMaxLength(128);

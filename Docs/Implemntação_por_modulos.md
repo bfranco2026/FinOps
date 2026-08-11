@@ -81,7 +81,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 
 ## 📦 Estrutura em módulos
 
-### Módulo 0 — Fundação de Dados (SQL Server) ✅ EM ANDAMENTO
+### Módulo 0 — Fundação de Dados (SQL Server) ✅ CÓDIGO CORRIGIDO / AGUARDANDO VALIDAÇÃO
 **Objetivo:** base confiável, tipada e idempotente.
 - Schema `cost` (staging, `CostFact`, `IngestionLog`).
 - Função `fn_ExtractResourceGroup`, procedure `usp_MergeStagingToFact`.
@@ -89,17 +89,48 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 - **Versionamento**: modelado no EF Core; views/procedures via `migrationBuilder.Sql`.
 - **Entregáveis**:
   - Migrations EF Core (ambientes em uso).
-  - `focus_schema_sqlserver.sql` exportado (novos ambientes).
+  - `schema.sql` exportado via `dotnet ef migrations script --idempotent` (novos ambientes).
 - **Pré-requisito crítico**: padronização de **tags** (Application, CostCenter,
   Environment, Owner) em todos os recursos Azure.
+- **Correções aplicadas (auditoria banco x Python x exports reais)**:
+  - A migration `InitialCreate` **não criava de fato** os 5 objetos de
+    programmability (function/procedure/3 views) — `SqlResource.Read(...)`
+    existia mas nunca era chamado em `Up()`. Corrigido: os 5 `.sql` agora são
+    aplicados via `migrationBuilder.Sql(...)` (e removidos em `Down()`).
+  - `dotnet ef migrations script --idempotent` envolve cada `migrationBuilder.Sql()`
+    num bloco `IF NOT EXISTS(...) BEGIN...END`, o que quebra a regra do T-SQL
+    de que `CREATE VIEW/PROCEDURE/FUNCTION` deve ser a primeira instrução do
+    batch (erro 111). Corrigido: os 5 `.sql` executam o `CREATE OR ALTER`
+    dentro de `EXEC(N'...')` para contornar essa restrição.
+  - Adicionados `ProviderName` e `CommitmentDiscountCategory` em `CostFact`
+    (entidade + configuração + migration + `usp_MergeStagingToFact`), alinhando
+    com o `FocusStaging` e preparando o terreno para multi-cloud e para o
+    Módulo 6 (Reservas).
+  - `schema.sql` regenerado a partir da migration corrigida (validado que
+    contém as tabelas + os 5 objetos).
+- **Pendente de validação**: aplicar a migration/`schema.sql` corrigida num
+  banco de teste real e confirmar os objetos criados — ver
+  [TestPlan_phase1.md](TestPlan_phase1.md), Etapa A.
 
-### Módulo 1 — Coleta / Ingestão (Export → Blob → SQL) ✅ EM ANDAMENTO
+### Módulo 1 — Coleta / Ingestão (Export → Blob → SQL) ✅ CÓDIGO CORRIGIDO / AGUARDANDO VALIDAÇÃO
 **Objetivo:** popular o banco automaticamente todo dia.
 - Export FOCUS configurado por subscription (portal / CLI).
 - Ingestão via `collect_azure_costs.py` (lê CSV **ou** Parquet).
 - Idempotência via `manifest.json` + `RowHash`.
 - **Hosting da ingestão**: Azure Function (Timer) **ou** servidor do SQL (Task Scheduler).
 - **Entregável**: pipeline diário funcionando + `IngestionLog` populado.
+- **Correções aplicadas (auditoria banco x Python x exports reais)**:
+  - Os exports reais da Azure Cost Management vêm com `compressionMode: Gzip`
+    (`.csv.gz`), mas o parser tentava ler o CSV direto do `BytesIO` sem
+    descompactar — falharia em 100% dos casos reais. Corrigido em
+    `parse_export_bytes()` (descompacta antes de `pd.read_csv`/`read_parquet`).
+  - `BillingPeriod` era extraído de chaves inexistentes no manifest real
+    (`billingPeriod`/`dateRange`). Corrigido em `extract_billing_period()`,
+    que usa `manifest.runInfo.startDate` com fallback para o padrão de path
+    `.../20260801-20260831/...`.
+- **Pendente de validação**: primeiro export real ponta a ponta (Blob Storage
+  → staging → `CostFact`), idempotência, reconciliação e views — ver
+  [TestPlan_phase1.md](TestPlan_phase1.md), Etapas B a F.
 
 ### Módulo 2 — Backend / API (.NET 8 + EF Core)
 **Objetivo:** expor os dados do banco de forma segura e performática.
@@ -160,7 +191,8 @@ Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
 
 - [ ] Modelo EF Core criado + primeira migration aplicada.
 - [ ] Script SQL exportado a partir das migrations (para novos ambientes).
-- [ ] Views/procedures versionadas via `migrationBuilder.Sql`.
+- [x] Views/procedures versionadas via `migrationBuilder.Sql` (implementado;
+      falta apenas validar a aplicação em banco real — ver `TestPlan_phase1.md`).
 - [ ] Tags padronizadas nos recursos Azure (Application/CostCenter no mínimo).
 - [ ] Export FOCUS diário ativo em todas as subscriptions.
 - [ ] Ingestão rodando agendada, com log e reprocessamento validado.
@@ -202,11 +234,13 @@ Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
 
 ## 📁 Artefatos já produzidos (fundação)
 
-- `focus_schema_sqlserver.sql` — schema completo exportado (Módulo 0, novos ambientes).
-- `collect_azure_costs.py` — ingestão CSV/Parquet (Módulo 1).
+- `Data/AzureFinOps.Data-Modulo0/schema.sql` — schema completo exportado via
+  `dotnet ef migrations script --idempotent` (Módulo 0, novos ambientes).
+- `Data/AzureFinOps.Collect-Modulo1/collect_azure_costs.py` — ingestão CSV/Parquet (Módulo 1).
 - `requirements.txt` — dependências Python.
 - `.env.example` — variáveis de ambiente.
-- `Azure-Cost-Control-Procedimento.md` — procedimento operacional.
+- `Docs/TestPlan_phase1.md` — plano de testes da Fase 1 (Módulo 0 + Módulo 1),
+  incluindo o procedimento completo do primeiro export real via Blob Storage.
 
 ---
 

@@ -21,8 +21,10 @@
 # =============================================================================
 
 import os
+import re
 import sys
 import json
+import gzip
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -178,18 +180,52 @@ def get_part_paths(manifest: dict):
     return parts
 
 
+def extract_billing_period(manifest: dict, manifest_path: str):
+    """
+    Deriva o periodo de faturamento (AAAAMM) do manifest FOCUS real.
+    O manifest nao traz um campo top-level "billingPeriod"/"dateRange" -- o
+    periodo fica em runInfo.startDate (ISO, ex.: "2026-08-01T00:00:00") ou no
+    path do blob (ex.: exports/<nome>/20260801-20260831/<runId>/manifest.json).
+    """
+    start_date = (manifest.get("runInfo") or {}).get("startDate")
+    if start_date and len(start_date) >= 7:
+        return start_date[:7].replace("-", "")  # "2026-08-01..." -> "202608"
+
+    match = re.search(r"/(\d{8})-\d{8}/", manifest_path)
+    if match:
+        return match.group(1)[:6]
+
+    return None
+
+
 # -----------------------------------------------------------------------------
 # Leitura e normalizacao
 # -----------------------------------------------------------------------------
-def download_part_to_df(container_client, part_path: str) -> pd.DataFrame:
-    raw = container_client.download_blob(part_path).readall()
+def parse_export_bytes(raw: bytes, part_path: str) -> pd.DataFrame:
+    """
+    Descompacta (quando necessario) e faz o parse do arquivo de export FOCUS.
+    Os exports reais da Azure Cost Management vem com compressionMode=Gzip
+    (extensao .csv.gz / .parquet.gz). pandas.read_csv/read_parquet nao
+    detectam gzip automaticamente em um BytesIO sem atributo 'name', entao a
+    descompactacao precisa ser feita explicitamente antes do parse.
+    """
+    path_lower = part_path.lower()
+    if path_lower.endswith(".gz"):
+        raw = gzip.decompress(raw)
+        path_lower = path_lower[:-3]  # remove ".gz" para inspecionar o formato real
+
     buf = BytesIO(raw)
-    if part_path.lower().endswith(".parquet"):
+    if path_lower.endswith(".parquet"):
         df = pd.read_parquet(buf)
     else:
         # CSV do FOCUS: separador virgula, ponto como decimal (locale invariante)
         df = pd.read_csv(buf, dtype=str, keep_default_na=False, na_values=[""])
     return df
+
+
+def download_part_to_df(container_client, part_path: str) -> pd.DataFrame:
+    raw = container_client.download_blob(part_path).readall()
+    return parse_export_bytes(raw, part_path)
 
 
 def normalize_df(df: pd.DataFrame, source_blob: str) -> pd.DataFrame:
@@ -278,13 +314,7 @@ def main():
     manifest_path = find_latest_manifest(container, EXPORT_DIRECTORY)
     manifest = read_manifest(container, manifest_path)
     run_id = manifest.get("runInfo", {}).get("runId") or manifest.get("runId")
-    billing_period = (
-        manifest.get("billingPeriod")
-        or manifest.get("dateRange")
-        or None
-    )
-    if isinstance(billing_period, dict):
-        billing_period = str(billing_period.get("start", ""))[:6]
+    billing_period = extract_billing_period(manifest, manifest_path)
 
     parts = get_part_paths(manifest)
     if not parts:
@@ -307,14 +337,7 @@ def main():
                 conn, part, run_id, billing_period, file_hash
             )
             try:
-                buf = BytesIO(raw)
-                if part.lower().endswith(".parquet"):
-                    df = pd.read_parquet(buf)
-                else:
-                    df = pd.read_csv(
-                        buf, dtype=str, keep_default_na=False, na_values=[""]
-                    )
-
+                df = parse_export_bytes(raw, part)
                 df = normalize_df(df, part)
                 rows = bulk_insert_staging(conn, df)
                 log.info("Staging: %d linhas de %s", rows, part)

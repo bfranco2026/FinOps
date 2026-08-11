@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "2024-04-01",
+  "byteCount": 83182,
+  "blobCount": 1,
+  "dataRowCount": 713,
+  "exportConfig": {
+    "exportName": "devtest-focus-cost",
+    "resourceId": "/subscriptions/4517ceb1-9564-429f-ab52-b97a0ec08aa4/providers/Microsoft.CostManagement/exports/devtest-focus-cost",
+    "dataVersion": "1.2-preview",
+    "apiVersion": "2025-03-01",
+    "type": "FocusCost",
+    "timeFrame": "MonthToDate",
+    "granularity": "Daily"
+  },
+  "deliveryConfig": {
+    "partitionData": true,
+    "dataOverwriteBehavior": "OverwritePreviousReport",
+    "fileFormat": "Csv",
+    "compressionMode": "Gzip",
+    "containerUri": "/subscriptions/b52dd522-8bbe-43cb-943d-5fa7ba813ff8/resourceGroups/RG-ENV-Production/providers/Microsoft.Storage/storageAccounts/saprodlogseastus",
+    "rootFolderPath": "exports"
+  },
+  "runInfo": {
+    "executionType": "OnDemand",
+    "submittedTime": "2026-08-10T13:29:21.5475404Z",
+    "runId": "c65ea3f3-1bce-434c-b6e6-80ec9ff17d03",
+    "startDate": "2026-08-01T00:00:00",
+    "endDate": "2026-08-10T00:00:00Z"
+  },
+  "blobs": [
+    {
+      "blobName": "exports/devtest-focus-cost/20260801-20260831/c65ea3f3-1bce-434c-b6e6-80ec9ff17d03/part_0_0001.csv.gz",
+      "byteCount": 83182,
+      "dataRowCount": 713
+    }
+  ]
+}

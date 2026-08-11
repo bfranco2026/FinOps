@@ -24,6 +24,7 @@ namespace AzureFinOps.Data.Migrations
                     ChargePeriodStart = table.Column<DateOnly>(type: "date", nullable: false),
                     ChargePeriodEnd = table.Column<DateOnly>(type: "date", nullable: true),
                     BillingPeriod = table.Column<string>(type: "char(6)", nullable: true),
+                    ProviderName = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     SubscriptionId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
                     SubscriptionName = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
                     ResourceGroup = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
@@ -45,6 +46,7 @@ namespace AzureFinOps.Data.Migrations
                     PricingUnit = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     CommitmentDiscountId = table.Column<string>(type: "nvarchar(512)", maxLength: 512, nullable: true),
                     CommitmentDiscountType = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
+                    CommitmentDiscountCategory = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     Tag_Environment = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     Tag_Application = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     Tag_CostCenter = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
@@ -191,11 +193,26 @@ namespace AzureFinOps.Data.Migrations
                 table: "IngestionLog",
                 column: "BlobPath",
                 unique: true);
+
+            // Objetos "nao-tabela" (funcao, procedure, views) - versionados como
+            // arquivos .sql embarcados (ver Sql/) para entrarem tanto nas migrations
+            // quanto no script exportado (dotnet ef migrations script), sem drift.
+            migrationBuilder.Sql(SqlResource.Read("Programmability/fn_ExtractResourceGroup.sql"));
+            migrationBuilder.Sql(SqlResource.Read("Programmability/usp_MergeStagingToFact.sql"));
+            migrationBuilder.Sql(SqlResource.Read("Views/vw_DailyBySubscription.sql"));
+            migrationBuilder.Sql(SqlResource.Read("Views/vw_CostByApplication.sql"));
+            migrationBuilder.Sql(SqlResource.Read("Views/vw_ChargebackByCostCenter.sql"));
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP VIEW IF EXISTS [cost].[vw_ChargebackByCostCenter];");
+            migrationBuilder.Sql("DROP VIEW IF EXISTS [cost].[vw_CostByApplication];");
+            migrationBuilder.Sql("DROP VIEW IF EXISTS [cost].[vw_DailyBySubscription];");
+            migrationBuilder.Sql("DROP PROCEDURE IF EXISTS [cost].[usp_MergeStagingToFact];");
+            migrationBuilder.Sql("DROP FUNCTION IF EXISTS [cost].[fn_ExtractResourceGroup];");
+
             migrationBuilder.DropTable(
                 name: "CostFact",
                 schema: "cost");

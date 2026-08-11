@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "2024-04-01",
+  "byteCount": 66640,
+  "blobCount": 1,
+  "dataRowCount": 787,
+  "exportConfig": {
+    "exportName": "disasterrecovery-focus-cost",
+    "resourceId": "/subscriptions/f4082018-d7e9-49b9-b644-dd419af5f9ad/providers/Microsoft.CostManagement/exports/disasterrecovery-focus-cost",
+    "dataVersion": "1.2-preview",
+    "apiVersion": "2025-03-01",
+    "type": "FocusCost",
+    "timeFrame": "MonthToDate",
+    "granularity": "Daily"
+  },
+  "deliveryConfig": {
+    "partitionData": true,
+    "dataOverwriteBehavior": "OverwritePreviousReport",
+    "fileFormat": "Csv",
+    "compressionMode": "Gzip",
+    "containerUri": "/subscriptions/b52dd522-8bbe-43cb-943d-5fa7ba813ff8/resourceGroups/RG-ENV-Production/providers/Microsoft.Storage/storageAccounts/saprodlogseastus",
+    "rootFolderPath": "exports"
+  },
+  "runInfo": {
+    "executionType": "Scheduled",
+    "submittedTime": "2026-08-11T01:37:01.4620984Z",
+    "runId": "c1108716-1ffd-48ce-b71f-88334f89a1dc",
+    "startDate": "2026-08-01T00:00:00",
+    "endDate": "2026-08-11T00:00:00+00:00"
+  },
+  "blobs": [
+    {
+      "blobName": "exports/disasterrecovery-focus-cost/20260801-20260831/c1108716-1ffd-48ce-b71f-88334f89a1dc/part_0_0001.csv.gz",
+      "byteCount": 66640,
+      "dataRowCount": 787
+    }
+  ]
+}

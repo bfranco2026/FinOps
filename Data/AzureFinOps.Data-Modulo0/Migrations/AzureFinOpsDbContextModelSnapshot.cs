@@ -58,6 +58,10 @@ namespace AzureFinOps.Data.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
 
+                    b.Property<string>("CommitmentDiscountCategory")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<string>("CommitmentDiscountType")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
@@ -80,6 +84,10 @@ namespace AzureFinOps.Data.Migrations
                         .HasColumnType("decimal(38,10)");
 
                     b.Property<string>("PricingUnit")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ProviderName")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 

@@ -1,0 +1,42 @@
+{
+  "manifestVersion": "2024-04-01",
+  "byteCount": 91432,
+  "blobCount": 2,
+  "dataRowCount": 770,
+  "exportConfig": {
+    "exportName": "swmintl-focus-cost",
+    "resourceId": "/subscriptions/2c2eb57d-8da3-4a24-926a-027d2a66de42/providers/Microsoft.CostManagement/exports/swmintl-focus-cost",
+    "dataVersion": "1.2-preview",
+    "apiVersion": "2025-03-01",
+    "type": "FocusCost",
+    "timeFrame": "MonthToDate",
+    "granularity": "Daily"
+  },
+  "deliveryConfig": {
+    "partitionData": true,
+    "dataOverwriteBehavior": "OverwritePreviousReport",
+    "fileFormat": "Csv",
+    "compressionMode": "Gzip",
+    "containerUri": "/subscriptions/b52dd522-8bbe-43cb-943d-5fa7ba813ff8/resourceGroups/RG-ENV-Production/providers/Microsoft.Storage/storageAccounts/saprodlogseastus",
+    "rootFolderPath": "exports"
+  },
+  "runInfo": {
+    "executionType": "Scheduled",
+    "submittedTime": "2026-08-10T18:17:22.831892Z",
+    "runId": "aa3927ae-d1f8-4a9a-bb71-d8d42c69eeef",
+    "startDate": "2026-08-01T00:00:00",
+    "endDate": "2026-08-10T00:00:00+00:00"
+  },
+  "blobs": [
+    {
+      "blobName": "exports/swmintl-focus-cost/20260801-20260831/aa3927ae-d1f8-4a9a-bb71-d8d42c69eeef/part_0_0001.csv.gz",
+      "byteCount": 4249,
+      "dataRowCount": 23
+    },
+    {
+      "blobName": "exports/swmintl-focus-cost/20260801-20260831/aa3927ae-d1f8-4a9a-bb71-d8d42c69eeef/part_1_0001.csv.gz",
+      "byteCount": 87183,
+      "dataRowCount": 747
+    }
+  ]
+}

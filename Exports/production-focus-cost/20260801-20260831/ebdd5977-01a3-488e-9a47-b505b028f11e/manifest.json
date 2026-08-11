@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "2024-04-01",
+  "byteCount": 684775,
+  "blobCount": 1,
+  "dataRowCount": 5901,
+  "exportConfig": {
+    "exportName": "production-focus-cost",
+    "resourceId": "/subscriptions/b52dd522-8bbe-43cb-943d-5fa7ba813ff8/providers/Microsoft.CostManagement/exports/production-focus-cost",
+    "dataVersion": "1.2-preview",
+    "apiVersion": "2025-03-01",
+    "type": "FocusCost",
+    "timeFrame": "MonthToDate",
+    "granularity": "Daily"
+  },
+  "deliveryConfig": {
+    "partitionData": true,
+    "dataOverwriteBehavior": "OverwritePreviousReport",
+    "fileFormat": "Csv",
+    "compressionMode": "Gzip",
+    "containerUri": "/subscriptions/b52dd522-8bbe-43cb-943d-5fa7ba813ff8/resourceGroups/RG-ENV-Production/providers/Microsoft.Storage/storageAccounts/saprodlogseastus",
+    "rootFolderPath": "exports"
+  },
+  "runInfo": {
+    "executionType": "Scheduled",
+    "submittedTime": "2026-08-11T03:09:01.3764008Z",
+    "runId": "ebdd5977-01a3-488e-9a47-b505b028f11e",
+    "startDate": "2026-08-01T00:00:00",
+    "endDate": "2026-08-11T00:00:00+00:00"
+  },
+  "blobs": [
+    {
+      "blobName": "exports/production-focus-cost/20260801-20260831/ebdd5977-01a3-488e-9a47-b505b028f11e/part_0_0001.csv.gz",
+      "byteCount": 684775,
+      "dataRowCount": 5901
+    }
+  ]
+}
