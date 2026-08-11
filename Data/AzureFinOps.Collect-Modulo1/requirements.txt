@@ -9,8 +9,10 @@ azure-storage-blob>=12.20
 # Opcional: leitura de arquivos Parquet (export FOCUS em Parquet/Snappy)
 pyarrow>=16.0
 
-# Opcional: usar a Cost Management API diretamente (em vez do export)
-azure-mgmt-costmanagement>=5.0.0
+# Opcional (fora da Fase 1): usar a Cost Management API diretamente
+# Observacao: a serie 5.x pode nao estar disponivel em alguns ambientes/indices.
+# Se necessario, instalar manualmente uma versao compativel para o seu Python:
+#   pip install azure-mgmt-costmanagement==4.0.1
 
 # Opcional: carregar variaveis a partir de um arquivo .env
 python-dotenv>=1.0

@@ -33,10 +33,10 @@ Export FOCUS (CSV ou Parquet) --> Storage Account (container)
 
 | Arquivo | Função |
 |---------|--------|
-| `focus_schema_sqlserver.sql` | Cria schema `cost`, staging, tabela fato, função, procedure de merge e views |
+| `../AzureFinOps.Data-Modulo0/schema.sql` | Script idempotente exportado das migrations EF Core para criar schema/tabelas/objetos |
 | `collect_azure_costs.py` | Script de coleta: lê manifest, baixa parts, normaliza e carrega no SQL |
 | `requirements.txt` | Dependências Python |
-| `.env.example` | Modelo de variáveis de ambiente |
+| `env.example` | Modelo de variáveis de ambiente |
 
 ---
 
@@ -62,12 +62,13 @@ Export FOCUS (CSV ou Parquet) --> Storage Account (container)
 O script segue o fluxo recomendado pela Microsoft (export → storage → ingestão),
 usando o `manifest.json` para processar todos os *parts* na ordem correta:
 
-1. Localiza o `manifest.json` da execução mais recente.
-2. Baixa os parts (CSV ou Parquet).
-3. Normaliza colunas (aliases para variações de versão FOCUS).
-4. `BULK INSERT` no staging com `fast_executemany`.
-5. Chama a procedure de merge (staging → fato).
-6. Registra em `cost.IngestionLog` (idempotente — não reprocessa arquivo já carregado).
+1. Lista todos os `manifest.json` dentro de `AZURE_EXPORT_DIRECTORY`.
+2. Processa os manifests em ordem de data (mais antigo para mais novo).
+3. Para cada manifest, baixa os parts (CSV ou Parquet).
+4. Normaliza colunas (aliases para variações de versão FOCUS).
+5. `BULK INSERT` no staging com `fast_executemany`.
+6. Chama a procedure de merge (staging → fato).
+7. Registra em `cost.IngestionLog` (idempotente — não reprocessa arquivo já carregado).
 
 Autenticação via `DefaultAzureCredential`, permitindo uso de **Managed Identity**
 quando executado dentro de uma Azure Function ou VM (sem segredos no código).
@@ -76,13 +77,95 @@ quando executado dentro de uma Azure Function ou VM (sem segredos no código).
 
 ## Ordem de execução (passo a passo)
 
-```text
-1. Rodar focus_schema_sqlserver.sql no banco FinOps
-2. pip install -r requirements.txt
-3. Configurar .env (copiar de .env.example)
-4. Configurar o Export FOCUS no Cost Management apontando p/ a Storage Account
-5. python collect_azure_costs.py   (ou agendar via Azure Function Timer)
+### 1) Preparar banco
+
+- Opção A (recomendada): aplicar migration EF Core no projeto
+  `Data/AzureFinOps.Data-Modulo0`.
+- Opção B: executar `Data/AzureFinOps.Data-Modulo0/schema.sql` em banco vazio.
+
+#### Banco do zero (roteiro validado)
+
+1. Gerar schema idempotente atualizado a partir das migrations:
+
+```powershell
+cd Data/AzureFinOps.Data-Modulo0
+dotnet build
+dotnet ef migrations script --idempotent --output ./schema.sql --project . --startup-project .
 ```
+
+2. Criar banco vazio e aplicar `schema.sql` (SSMS/Azure Data Studio).
+3. Validar que a migration inicial foi registrada:
+
+```sql
+SELECT MigrationId
+FROM cost.__EFMigrationsHistory
+ORDER BY MigrationId;
+```
+
+4. Se optar por pipeline 100% EF no ambiente alvo, execute:
+
+```powershell
+cd Data/AzureFinOps.Data-Modulo0
+dotnet ef database update
+```
+
+> Regra prática: use **um** método por ambiente (script idempotente **ou** `database update`) para evitar drift operacional.
+
+### 2) Preparar Python (Windows / PowerShell)
+
+```powershell
+cd Data/AzureFinOps.Collect-Modulo1
+
+# opcional: recriar venv do zero
+if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
+
+py -3.10 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+
+# instalacao minima para o fluxo atual (Blob -> SQL)
+pip install pandas pyodbc azure-identity azure-storage-blob pyarrow python-dotenv
+```
+
+> Importante: rode os comandos no diretório `Data/AzureFinOps.Collect-Modulo1`.
+> Se você estiver em `.venv/Scripts`, o `pip install -r requirements.txt` falha
+> com "No such file or directory" porque o arquivo não está nesse caminho.
+
+### 3) Configurar variáveis
+
+- Crie `Data/AzureFinOps.Collect-Modulo1/.env` a partir de `env.example`.
+- Preencha: `AZURE_STORAGE_ACCOUNT_URL`, `AZURE_EXPORT_CONTAINER`,
+  `AZURE_EXPORT_DIRECTORY`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+  `AZURE_CLIENT_SECRET`, `SQL_CONNECTION_STRING`.
+
+### 4) Executar coleta
+
+```powershell
+cd Data/AzureFinOps.Collect-Modulo1
+.venv\Scripts\Activate.ps1
+python collect_azure_costs.py
+```
+
+### Logs operacionais (leitura rápida)
+
+- O coletor agora reduz o ruído do SDK Azure por padrão.
+- Em caso de falha, o fim da execução traz um bloco curto `Erros por blob (N)` com:
+  - caminho do blob
+  - tipo da exceção
+  - mensagem objetiva
+- Para diagnóstico profundo de HTTP/auth do SDK, habilite:
+
+```powershell
+$env:AZURE_SDK_VERBOSE = "1"
+python collect_azure_costs.py
+```
+
+### 5) Repetir por subscription
+
+- Se `AZURE_EXPORT_DIRECTORY=exports`, uma única execução já processa todos os
+  manifests das subscriptions que estiverem sob esse prefixo.
+- Se quiser processar apenas uma subscription, use o subdiretório específico
+  (ex.: `exports/devtest-focus-cost`).
 
 ### Pré-requisitos de permissão
 - **Cost Management Contributor** ou **Owner** no escopo do export
@@ -142,6 +225,10 @@ Formas de correlacionar (da mais fraca à mais robusta):
 - O layout do `manifest.json` pode variar levemente por versão do export.
   Na primeira execução, confira a estrutura real e ajuste `get_part_paths()`
   se necessário.
+- O coletor busca o `manifest.json` mais recente dentro de
+  `AZURE_EXPORT_DIRECTORY` e processa todos os manifests encontrados nesse
+  prefixo. Para validar uma subscription específica, use um diretório
+  específico do export (ex.: `exports/devtest-focus-cost`).
 - FOCUS combina **custo real (BilledCost)** e **amortizado (EffectiveCost)** no
   mesmo arquivo.
 - Histórico de até **7 anos** disponível via export FOCUS.

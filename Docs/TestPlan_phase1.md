@@ -54,15 +54,31 @@ funcionam de ponta a ponta.
 ### 1.3 Python (máquina que vai rodar a ingestão)
 
 - Python 3.10+.
+  ```powershell
+  winget install --id Python.Python.3.10 --scope machine
+  py -3.10 --version
+  ```
 - ODBC Driver 18 for SQL Server instalado no SO.
-- Dependências do projeto:
+- Sequência recomendada (ambiente limpo, do zero):
   ```powershell
   cd Data/AzureFinOps.Collect-Modulo1
-  python -m venv .venv
+  # opcional: recriar venv caso exista ou esteja corrompido
+  if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
+
+  py -3.10 -m venv .venv
+  .venv\Scripts\Activate.ps1
+  python -m pip install --upgrade pip
+  pip install pandas pyodbc azure-identity azure-storage-blob pyarrow python-dotenv
+  ```
+- Se quiser usar `requirements.txt`, execute no mesmo diretório do script (não
+  dentro de `.venv/Scripts`):
+  ```powershell
+  cd Data/AzureFinOps.Collect-Modulo1
   .venv\Scripts\Activate.ps1
   pip install -r requirements.txt
   ```
 - Arquivo `.env` criado a partir de `env.example`, preenchido com:
+  - Local do arquivo: `Data/AzureFinOps.Collect-Modulo1/.env`
   - `AZURE_STORAGE_ACCOUNT_URL` — conta de storage do export que você vai testar
     primeiro (ver seção 1.4 — **cada subscription pode ter uma storage account
     diferente**, confirme em `deliveryConfig.containerUri` do `manifest.json`).
@@ -99,6 +115,23 @@ ou contas diferentes por subscription antes de configurar o `.env`. Para o
 por ser o ambiente de menor risco) e valide o fluxo completo antes de repetir
 para as demais (repetir = trocar `.env` e rodar de novo, uma vez por
 subscription/storage account).
+
+Com base nos manifests amostrados neste repositório, os 5 exports atualmente
+apontam para a mesma Storage Account (`saprodlogseastus`) e para o mesmo
+`rootFolderPath` (`exports`). Na prática:
+
+- `AZURE_STORAGE_ACCOUNT_URL` e `AZURE_EXPORT_CONTAINER` tendem a ficar iguais.
+- Para testar de forma determinística uma subscription por vez, ajuste
+  `AZURE_EXPORT_DIRECTORY` para cada export:
+  - `exports/devtest-focus-cost`
+  - `exports/disasterrecovery-focus-cost`
+  - `exports/infrastructure-focus-cost`
+  - `exports/production-focus-cost`
+  - `exports/swmintl-focus-cost`
+
+> Observação: se usar apenas `AZURE_EXPORT_DIRECTORY=exports`, o coletor
+> processa todos os manifests encontrados nesse prefixo na mesma execução.
+> Use subdiretório específico quando quiser isolar apenas uma subscription.
 
 ---
 
@@ -255,11 +288,17 @@ ingerido, e observe o comportamento; depois desfaça o rename.
 
 ## 8. Repetir para as demais subscriptions
 
-Depois que as etapas A–F passarem para a primeira subscription, repita as
-Etapas B–E para as outras 4 (`disasterrecovery`, `infrastructure`, `production`,
-`swmintl`), trocando as variáveis do `.env` (`AZURE_STORAGE_ACCOUNT_URL`,
-`AZURE_EXPORT_CONTAINER`, `AZURE_EXPORT_DIRECTORY`) conforme a storage account
-de cada export.
+Depois que as etapas A–F passarem para a primeira subscription, você tem duas
+estratégias válidas:
+
+1. Executar uma única vez com `AZURE_EXPORT_DIRECTORY=exports` para processar
+  todas as subscriptions na mesma rodada.
+2. Executar separado por subscription, trocando `AZURE_EXPORT_DIRECTORY` para
+  cada subdiretório (`exports/devtest-focus-cost`, etc.), quando quiser maior
+  controle por ambiente.
+
+No cenário atual dos manifests amostrados, normalmente `AZURE_STORAGE_ACCOUNT_URL`
+e `AZURE_EXPORT_CONTAINER` permanecem iguais.
 
 ---
 

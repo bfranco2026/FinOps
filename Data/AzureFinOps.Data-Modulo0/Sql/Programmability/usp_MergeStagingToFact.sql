@@ -15,7 +15,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    ;WITH src AS
+    ;WITH src_raw AS
     (
         SELECT
             TRY_CONVERT(DATE, LEFT(s.ChargePeriodStart, 10))          AS ChargePeriodStart,
@@ -63,6 +63,20 @@ BEGIN
             )                                                        AS RowHash
         FROM cost.Focus_Staging s
         WHERE (@SourceBlobPath IS NULL OR s.SourceBlobPath = @SourceBlobPath)
+    ),
+    src AS
+    (
+        -- Evita duplicidade dentro do mesmo lote de staging: mesmo RowHash pode
+        -- aparecer mais de uma vez no export e causar violacao de UX_CostFact_RowHash.
+        SELECT *
+        FROM
+        (
+            SELECT
+                r.*,
+                ROW_NUMBER() OVER (PARTITION BY r.RowHash ORDER BY (SELECT 1)) AS rn
+            FROM src_raw r
+        ) d
+        WHERE d.rn = 1
     )
     MERGE cost.CostFact AS tgt
     USING src ON tgt.RowHash = src.RowHash
