@@ -132,13 +132,22 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
   → staging → `CostFact`), idempotência, reconciliação e views — ver
   [TestPlan_phase1.md](TestPlan_phase1.md), Etapas B a F.
 
-### Módulo 2 — Backend / API (.NET 8 + EF Core)
+### Módulo 2 — Backend / API (.NET 8 + EF Core) ✅ IMPLEMENTADO (V1)
 **Objetivo:** expor os dados do banco de forma segura e performática.
 - API REST .NET 8, EF Core (read-mostly sobre as views).
 - Autenticação **Windows Auth / Entra ID**.
 - Endpoints: custo por subscription, por RG, por serviço, por aplicação, forecast.
 - Paginação, cache e payloads enxutos (aprendizado do "Análise de Falhas").
 - **Entregável**: API documentada (Swagger) hospedada no IIS.
+- **Escopo entregue nesta versão:**
+  - Solução em camadas: `AzureFinOps.Api`, `AzureFinOps.Application`, `AzureFinOps.Domain`, `AzureFinOps.Infrastructure`.
+  - Endpoints implementados:
+    - `GET /api/v1/costs/daily-by-subscription`
+    - `GET /api/v1/costs/by-application`
+    - `GET /api/v1/costs/chargeback-by-cost-center`
+    - `GET /api/v1/health`
+  - Swagger/OpenAPI ativo em `/swagger` com XML comments.
+  - `web.config` incluído para hospedagem no IIS com ASP.NET Core Module.
 
 ### Módulo 3 — Dashboard Principal (Angular)
 **Objetivo:** primeira tela de valor para o usuário.
@@ -246,9 +255,8 @@ Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
 
 ## 🔜 Próximos passos imediatos
 
-1. Modelar o **Módulo 0** no EF Core e gerar a **primeira migration**.
-2. Exportar o **script SQL** a partir dela (validar contra `focus_schema_sqlserver.sql`).
-3. Ativar **um export FOCUS piloto** (1 subscription) e validar ingestão ponta a ponta.
-4. Padronizar **tags** e criar Azure Policy de enforcement.
-5. Fechar a **reconciliação** (banco x portal) antes de subir para API.
-6. Só então iniciar o **Módulo 2 (API .NET 8)**.
+1. Expandir endpoints do Módulo 2 (por Resource Group, por serviço e forecast).
+2. Adicionar paginação e cache de leitura (in-memory/distributed) nos endpoints de maior volume.
+3. Integrar autorização fina por perfil/claim para endpoints administrativos.
+4. Iniciar o **Módulo 3 (Dashboard Angular)** consumindo os endpoints já entregues.
+5. Publicar API e frontend em IIS de homologação com checklist operacional completo.

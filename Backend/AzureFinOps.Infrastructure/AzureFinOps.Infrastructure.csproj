@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Data\AzureFinOps.Data-Modulo0\AzureFinOps.Data.csproj" />
+    <ProjectReference Include="..\AzureFinOps.Application\AzureFinOps.Application.csproj" />
+    <ProjectReference Include="..\AzureFinOps.Domain\AzureFinOps.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

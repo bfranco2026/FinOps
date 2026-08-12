@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>AzureFinOps.Api</name>
+    </assembly>
+    <members>
+        <member name="M:AzureFinOps.Api.Controllers.CostsController.GetDailyBySubscriptionAsync(AzureFinOps.Application.Costs.Models.CostQueryParameters,System.Threading.CancellationToken)">
+            <summary>
+            Returns daily billed and effective cost totals grouped by subscription.
+            </summary>
+            <param name="query">Optional filters for date range, subscription and billing period.</param>
+            <param name="cancellationToken">Request cancellation token.</param>
+        </member>
+        <member name="M:AzureFinOps.Api.Controllers.CostsController.GetByApplicationAsync(AzureFinOps.Application.Costs.Models.CostQueryParameters,System.Threading.CancellationToken)">
+            <summary>
+            Returns total billed and effective cost grouped by business application.
+            </summary>
+            <param name="query">Optional filters for date range, subscription and billing period.</param>
+            <param name="cancellationToken">Request cancellation token.</param>
+        </member>
+        <member name="M:AzureFinOps.Api.Controllers.CostsController.GetChargebackByCostCenterAsync(AzureFinOps.Application.Costs.Models.CostQueryParameters,System.Threading.CancellationToken)">
+            <summary>
+            Returns chargeback totals grouped by billing period and cost center.
+            </summary>
+            <param name="query">Optional filters for date range, subscription and billing period.</param>
+            <param name="cancellationToken">Request cancellation token.</param>
+        </member>
+    </members>
+</doc>
