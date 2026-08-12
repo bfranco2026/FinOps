@@ -24,6 +24,11 @@ public static class ServiceCollectionExtensions
             });
         });
 
+        services.AddHttpClient("AzureManagementApi", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(60);
+        });
+
         services.AddScoped<ICostQueryService, CostQueryService>();
         return services;
     }

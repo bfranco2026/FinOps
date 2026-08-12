@@ -33,4 +33,12 @@ public interface ICostQueryService
         CostQueryParameters query,
         int take = 10,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SubscriptionForecastCostDto>> GetAzureForecastBySubscriptionAsync(
+        string billingPeriod,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SubscriptionForecastCostDto>> GetAzureForecastRemainingYearBySubscriptionAsync(
+        int year,
+        CancellationToken cancellationToken = default);
 }

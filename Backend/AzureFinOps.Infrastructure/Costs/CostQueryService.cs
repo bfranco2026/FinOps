@@ -1,18 +1,341 @@
 using System.Data;
+using System.Globalization;
+using System.IO;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Azure.Core;
+using Azure.Identity;
 using AzureFinOps.Application.Costs.Abstractions;
 using AzureFinOps.Application.Costs.Models;
 using AzureFinOps.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace AzureFinOps.Infrastructure.Costs;
 
 public class CostQueryService : ICostQueryService
 {
     private readonly AzureFinOpsDbContext _dbContext;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly string? _azureCostManagementScope;
+    private readonly ILogger<CostQueryService> _logger;
 
-    public CostQueryService(AzureFinOpsDbContext dbContext)
+    public CostQueryService(
+        AzureFinOpsDbContext dbContext,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration,
+        ILogger<CostQueryService> logger)
     {
         _dbContext = dbContext;
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+        _azureCostManagementScope = configuration["AzureCostManagement:Scope"]
+            ?? Environment.GetEnvironmentVariable("AZURE_COSTMANAGEMENT_SCOPE");
+    }
+
+    public async Task<IReadOnlyList<SubscriptionForecastCostDto>> GetAzureForecastBySubscriptionAsync(
+        string billingPeriod,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(_azureCostManagementScope)
+            || !TryParseBillingPeriod(billingPeriod, out var periodStart))
+        {
+            WriteForecastTrace($"Skipped: invalid scope or billingPeriod. hasScope={!string.IsNullOrWhiteSpace(_azureCostManagementScope)}, billingPeriod={billingPeriod}");
+            _logger.LogWarning(
+                "Azure forecast skipped. Scope configured: {HasScope}, billingPeriod: {BillingPeriod}",
+                !string.IsNullOrWhiteSpace(_azureCostManagementScope),
+                billingPeriod);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        WriteForecastTrace($"Start forecast. billingPeriod={billingPeriod}, scope={_azureCostManagementScope}");
+
+        var periodEnd = new DateTime(periodStart.Year, periodStart.Month, DateTime.DaysInMonth(periodStart.Year, periodStart.Month), 23, 59, 59, DateTimeKind.Utc);
+        var effectivePeriodStart = GetEffectiveForecastStart(periodStart);
+        var isManagementGroupScope = _azureCostManagementScope.Contains("/managementGroups/", StringComparison.OrdinalIgnoreCase);
+        if (effectivePeriodStart > periodEnd)
+        {
+            WriteForecastTrace($"Skipped: billingPeriod entirely in the past. from={effectivePeriodStart:O}, to={periodEnd:O}, billingPeriod={billingPeriod}");
+            _logger.LogInformation(
+                "Azure forecast skipped because billingPeriod {BillingPeriod} is entirely in the past.",
+                billingPeriod);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+        var subscriptions = await GetSubscriptionScopesByBillingPeriodAsync(billingPeriod, cancellationToken);
+        if (subscriptions.Count == 0)
+        {
+            WriteForecastTrace($"No local subscriptions for billingPeriod={billingPeriod}");
+            _logger.LogWarning("Azure forecast skipped. No subscriptions found in local CostFact for billingPeriod {BillingPeriod}", billingPeriod);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        WriteForecastTrace($"Loaded local subscriptions: {subscriptions.Count} for billingPeriod={billingPeriod}");
+        WriteForecastTrace($"Forecast time window. from={effectivePeriodStart:O}, to={periodEnd:O}");
+        WriteForecastTrace($"Scope strategy. isManagementGroupScope={isManagementGroupScope}");
+
+        string tokenValue;
+        try
+        {
+            var credential = new DefaultAzureCredential();
+            var token = await credential.GetTokenAsync(
+                new TokenRequestContext(["https://management.azure.com/.default"]),
+                cancellationToken);
+            tokenValue = token.Token;
+        }
+        catch
+        {
+            WriteForecastTrace($"Token acquisition failed for scope={_azureCostManagementScope}");
+            _logger.LogError("Azure forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        var client = _httpClientFactory.CreateClient("AzureManagementApi");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenValue);
+
+        var results = new List<SubscriptionForecastCostDto>(subscriptions.Count);
+        foreach (var subscription in subscriptions)
+        {
+            (decimal Cost, string? Currency, int RowCount)? forecast = null;
+
+            if (!string.IsNullOrWhiteSpace(subscription.SubscriptionId))
+            {
+                WriteForecastTrace($"Try direct subscription scope. id={subscription.SubscriptionId}");
+                forecast = await RequestForecastForSubscriptionScopeAsync(
+                    client,
+                    subscription.SubscriptionId,
+                    effectivePeriodStart,
+                    periodEnd,
+                    cancellationToken);
+
+                if (forecast is not null && forecast.Value.RowCount > 0)
+                {
+                    _logger.LogInformation(
+                        "Azure forecast resolved by direct subscription scope. billingPeriod={BillingPeriod}, subscriptionId={SubscriptionId}, rows={Rows}",
+                        billingPeriod,
+                        subscription.SubscriptionId,
+                        forecast.Value.RowCount);
+                }
+            }
+
+            if (isManagementGroupScope && (forecast is null || forecast.Value.RowCount == 0))
+            {
+                WriteForecastTrace($"Skipping management-group filtered fallbacks for subscription due to throttling risk. id={subscription.SubscriptionId}, name={subscription.SubscriptionName}");
+            }
+
+            if (!isManagementGroupScope && (forecast is null || forecast.Value.RowCount == 0) && !string.IsNullOrWhiteSpace(subscription.SubscriptionId))
+            {
+                WriteForecastTrace($"Try filtered by SubscriptionId. id={subscription.SubscriptionId}, name={subscription.SubscriptionName}");
+                forecast = await RequestForecastForSubscriptionAsync(
+                    client,
+                    _azureCostManagementScope,
+                    "SubscriptionId",
+                    subscription.SubscriptionId,
+                    effectivePeriodStart,
+                    periodEnd,
+                    cancellationToken);
+
+                if (forecast is null)
+                {
+                    _logger.LogWarning(
+                        "Azure forecast filtered request failed for SubscriptionId. billingPeriod={BillingPeriod}, subscriptionId={SubscriptionId}, subscriptionName={SubscriptionName}",
+                        billingPeriod,
+                        subscription.SubscriptionId,
+                        subscription.SubscriptionName);
+                }
+            }
+
+            if (!isManagementGroupScope && (forecast is null || forecast.Value.RowCount == 0))
+            {
+                WriteForecastTrace($"Try filtered by SubscriptionName. name={subscription.SubscriptionName}");
+                forecast = await RequestForecastForSubscriptionAsync(
+                    client,
+                    _azureCostManagementScope,
+                    "SubscriptionName",
+                    subscription.SubscriptionName,
+                    effectivePeriodStart,
+                    periodEnd,
+                    cancellationToken);
+
+                if (forecast is null)
+                {
+                    _logger.LogWarning(
+                        "Azure forecast filtered request failed for SubscriptionName. billingPeriod={BillingPeriod}, subscriptionName={SubscriptionName}",
+                        billingPeriod,
+                        subscription.SubscriptionName);
+                }
+            }
+
+            if (!isManagementGroupScope
+                && (forecast is null || forecast.Value.RowCount == 0)
+                && !string.IsNullOrWhiteSpace(subscription.SubscriptionId))
+            {
+                WriteForecastTrace($"Try direct subscription scope fallback. id={subscription.SubscriptionId}");
+                forecast = await RequestForecastForSubscriptionScopeAsync(
+                    client,
+                    subscription.SubscriptionId,
+                    effectivePeriodStart,
+                    periodEnd,
+                    cancellationToken);
+
+                if (forecast is not null && forecast.Value.RowCount > 0)
+                {
+                    _logger.LogInformation(
+                        "Azure forecast resolved by direct subscription scope fallback. billingPeriod={BillingPeriod}, subscriptionId={SubscriptionId}, rows={Rows}",
+                        billingPeriod,
+                        subscription.SubscriptionId,
+                        forecast.Value.RowCount);
+                }
+            }
+
+            if (forecast is null || forecast.Value.RowCount == 0)
+            {
+                WriteForecastTrace($"No rows for subscription. id={subscription.SubscriptionId}, name={subscription.SubscriptionName}");
+                continue;
+            }
+
+            WriteForecastTrace($"Success for subscription. id={subscription.SubscriptionId}, name={subscription.SubscriptionName}, rows={forecast.Value.RowCount}, cost={forecast.Value.Cost}");
+
+            results.Add(new SubscriptionForecastCostDto(
+                billingPeriod,
+                subscription.SubscriptionName,
+                decimal.Round(forecast.Value.Cost, 2),
+                forecast.Value.Currency));
+        }
+
+        if (!isManagementGroupScope && results.Count == 0)
+        {
+            WriteForecastTrace($"Running grouped fallback for billingPeriod={billingPeriod}");
+            var groupedForecast = await RequestForecastGroupedBySubscriptionAsync(
+                client,
+                _azureCostManagementScope,
+                effectivePeriodStart,
+                periodEnd,
+                cancellationToken);
+
+            _logger.LogInformation(
+                "Azure grouped forecast fallback returned {Count} rows for billingPeriod {BillingPeriod}",
+                groupedForecast.Count,
+                billingPeriod);
+            WriteForecastTrace($"Grouped fallback returned rows={groupedForecast.Count}");
+
+            foreach (var subscription in subscriptions)
+            {
+                var match = groupedForecast.FirstOrDefault(x =>
+                    (!string.IsNullOrWhiteSpace(subscription.SubscriptionId)
+                        && string.Equals(x.SubscriptionId, subscription.SubscriptionId, StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(x.SubscriptionName, subscription.SubscriptionName, StringComparison.OrdinalIgnoreCase));
+
+                if (match is null)
+                {
+                    continue;
+                }
+
+                results.Add(new SubscriptionForecastCostDto(
+                    billingPeriod,
+                    subscription.SubscriptionName,
+                    decimal.Round(match.Cost, 2),
+                    match.Currency));
+            }
+        }
+
+        _logger.LogInformation(
+            "Azure forecast final result rows: {Count} for billingPeriod {BillingPeriod}",
+            results.Count,
+            billingPeriod);
+        WriteForecastTrace($"Final result rows={results.Count} for billingPeriod={billingPeriod}");
+
+        return results;
+    }
+
+    public async Task<IReadOnlyList<SubscriptionForecastCostDto>> GetAzureForecastRemainingYearBySubscriptionAsync(
+        int year,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(_azureCostManagementScope))
+        {
+            _logger.LogWarning("Azure remaining-year forecast skipped because scope is not configured.");
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        var todayUtc = DateTime.UtcNow.Date;
+        if (year != todayUtc.Year)
+        {
+            _logger.LogInformation(
+                "Azure remaining-year forecast skipped because requested year {Year} is not the current year {CurrentYear}.",
+                year,
+                todayUtc.Year);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        var periodStart = todayUtc;
+        var periodEnd = new DateTime(year, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+        if (periodStart > periodEnd)
+        {
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        var subscriptions = await GetSubscriptionScopesByYearAsync(year, cancellationToken);
+        if (subscriptions.Count == 0)
+        {
+            _logger.LogWarning(
+                "Azure remaining-year forecast skipped. No subscriptions found in local CostFact for year {Year}",
+                year);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        string tokenValue;
+        try
+        {
+            var credential = new DefaultAzureCredential();
+            var token = await credential.GetTokenAsync(
+                new TokenRequestContext(["https://management.azure.com/.default"]),
+                cancellationToken);
+            tokenValue = token.Token;
+        }
+        catch
+        {
+            _logger.LogError("Azure remaining-year forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
+            return Array.Empty<SubscriptionForecastCostDto>();
+        }
+
+        var client = _httpClientFactory.CreateClient("AzureManagementApi");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenValue);
+
+        var results = new List<SubscriptionForecastCostDto>(subscriptions.Count);
+        foreach (var subscription in subscriptions)
+        {
+            if (string.IsNullOrWhiteSpace(subscription.SubscriptionId))
+            {
+                continue;
+            }
+
+            var forecast = await RequestForecastForSubscriptionScopeAsync(
+                client,
+                subscription.SubscriptionId,
+                periodStart,
+                periodEnd,
+                cancellationToken);
+
+            if (forecast is null || forecast.Value.RowCount == 0)
+            {
+                continue;
+            }
+
+            results.Add(new SubscriptionForecastCostDto(
+                year.ToString(CultureInfo.InvariantCulture),
+                subscription.SubscriptionName,
+                decimal.Round(forecast.Value.Cost, 2),
+                forecast.Value.Currency));
+        }
+
+        _logger.LogInformation(
+            "Azure remaining-year forecast final result rows: {Count} for year {Year}",
+            results.Count,
+            year);
+
+        return results;
     }
 
     public async Task<IReadOnlyList<MonthlyTrendPointDto>> GetMonthlyTrendWithSeasonalForecastAsync(
@@ -320,6 +643,541 @@ public class CostQueryService : ICostQueryService
         return results;
     }
 
+    private async Task<IReadOnlyList<SubscriptionScope>> GetSubscriptionScopesByBillingPeriodAsync(
+        string billingPeriod,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT DISTINCT SubscriptionId, SubscriptionName
+            FROM cost.CostFact
+            WHERE BillingPeriod = @BillingPeriod
+              AND SubscriptionName IS NOT NULL
+              AND LTRIM(RTRIM(SubscriptionName)) <> ''
+            ORDER BY SubscriptionName;
+            """;
+
+        await using var connection = _dbContext.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandType = CommandType.Text;
+
+        var billingPeriodParameter = command.CreateParameter();
+        billingPeriodParameter.ParameterName = "@BillingPeriod";
+        billingPeriodParameter.Value = billingPeriod;
+        command.Parameters.Add(billingPeriodParameter);
+
+        var results = new List<SubscriptionScope>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var subscriptionId = reader.IsDBNull(0) ? null : reader.GetString(0)?.Trim();
+            var subscriptionName = reader.IsDBNull(1) ? null : reader.GetString(1)?.Trim();
+
+            if (!string.IsNullOrWhiteSpace(subscriptionName))
+            {
+                results.Add(new SubscriptionScope(subscriptionId, subscriptionName));
+            }
+        }
+
+        return results;
+    }
+
+    private async Task<IReadOnlyList<SubscriptionScope>> GetSubscriptionScopesByYearAsync(
+        int year,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT DISTINCT SubscriptionId, SubscriptionName
+            FROM cost.CostFact
+            WHERE YEAR(UsageDate) = @Year
+              AND SubscriptionName IS NOT NULL
+              AND LTRIM(RTRIM(SubscriptionName)) <> ''
+            ORDER BY SubscriptionName;
+            """;
+
+        await using var connection = _dbContext.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandType = CommandType.Text;
+
+        var yearParameter = command.CreateParameter();
+        yearParameter.ParameterName = "@Year";
+        yearParameter.Value = year;
+        command.Parameters.Add(yearParameter);
+
+        var results = new List<SubscriptionScope>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var subscriptionId = reader.IsDBNull(0) ? null : reader.GetString(0)?.Trim();
+            var subscriptionName = reader.IsDBNull(1) ? null : reader.GetString(1)?.Trim();
+
+            if (!string.IsNullOrWhiteSpace(subscriptionName))
+            {
+                results.Add(new SubscriptionScope(subscriptionId, subscriptionName));
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryParseBillingPeriod(string billingPeriod, out DateTime periodStart)
+    {
+        periodStart = default;
+
+        if (string.IsNullOrWhiteSpace(billingPeriod)
+            || billingPeriod.Length != 6
+            || !int.TryParse(billingPeriod[..4], NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+            || !int.TryParse(billingPeriod[4..], NumberStyles.None, CultureInfo.InvariantCulture, out var month)
+            || month is < 1 or > 12)
+        {
+            return false;
+        }
+
+        periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
+        return true;
+    }
+
+    private async Task<(decimal Cost, string? Currency, int RowCount)?> RequestForecastForSubscriptionAsync(
+        HttpClient client,
+        string scope,
+        string dimensionName,
+        string dimensionValue,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken)
+    {
+        var url = $"https://management.azure.com/{scope.Trim('/')}/providers/Microsoft.CostManagement/forecast?api-version=2025-03-01";
+        var payload = new
+        {
+            type = "Usage",
+            timeframe = "Custom",
+            includeActualCost = false,
+            includeFreshPartialCost = false,
+            timePeriod = new
+            {
+                from = periodStart.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                to = periodEnd.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            },
+            dataset = new
+            {
+                granularity = "Monthly",
+                aggregation = new
+                {
+                    totalCost = new
+                    {
+                        name = "Cost",
+                        function = "Sum",
+                    },
+                },
+                filter = new
+                {
+                    dimensions = new
+                    {
+                        name = dimensionName,
+                        @operator = "In",
+                        values = new[] { dimensionValue },
+                    },
+                },
+            },
+        };
+
+        var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = content,
+        };
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            WriteForecastTrace($"Filtered call failed. status={(int)response.StatusCode}, reason={response.StatusCode}, dimension={dimensionName}, value={dimensionValue}, body={Truncate(errorBody, 300)}");
+            _logger.LogWarning(
+                "Azure filtered forecast call failed. status={StatusCode} ({Reason}), dimension={Dimension}, value={Value}, body={Body}",
+                (int)response.StatusCode,
+                response.StatusCode,
+                dimensionName,
+                dimensionValue,
+                Truncate(errorBody, 1200));
+            return null;
+        }
+
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
+        if (!document.RootElement.TryGetProperty("properties", out var properties)
+            || !properties.TryGetProperty("rows", out var rows)
+            || rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        decimal totalCost = 0m;
+        string? currency = null;
+        var rowCount = 0;
+
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() == 0)
+            {
+                continue;
+            }
+
+            rowCount += 1;
+
+            var firstValue = row[0];
+            if (firstValue.ValueKind == JsonValueKind.Number && firstValue.TryGetDecimal(out var rowCost))
+            {
+                totalCost += rowCost;
+            }
+
+            if (row.GetArrayLength() > 3 && row[3].ValueKind == JsonValueKind.String)
+            {
+                currency = row[3].GetString();
+            }
+        }
+
+        return (totalCost, currency, rowCount);
+    }
+
+    private async Task<IReadOnlyList<GroupedSubscriptionForecast>> RequestForecastGroupedBySubscriptionAsync(
+        HttpClient client,
+        string scope,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken)
+    {
+        var url = $"https://management.azure.com/{scope.Trim('/')}/providers/Microsoft.CostManagement/forecast?api-version=2025-03-01";
+        var payload = new
+        {
+            type = "Usage",
+            timeframe = "Custom",
+            includeActualCost = false,
+            includeFreshPartialCost = false,
+            timePeriod = new
+            {
+                from = periodStart.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                to = periodEnd.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            },
+            dataset = new
+            {
+                granularity = "Monthly",
+                aggregation = new
+                {
+                    totalCost = new
+                    {
+                        name = "Cost",
+                        function = "Sum",
+                    },
+                },
+                grouping = new object[]
+                {
+                    new
+                    {
+                        type = "Dimension",
+                        name = "SubscriptionId",
+                    },
+                    new
+                    {
+                        type = "Dimension",
+                        name = "SubscriptionName",
+                    }
+                },
+            },
+        };
+
+        var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = content,
+        };
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            WriteForecastTrace($"Grouped call failed. status={(int)response.StatusCode}, reason={response.StatusCode}, body={Truncate(errorBody, 300)}");
+            _logger.LogWarning(
+                "Azure grouped forecast call failed. status={StatusCode} ({Reason}), body={Body}",
+                (int)response.StatusCode,
+                response.StatusCode,
+                Truncate(errorBody, 1200));
+            return Array.Empty<GroupedSubscriptionForecast>();
+        }
+
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
+        if (!document.RootElement.TryGetProperty("properties", out var properties)
+            || !properties.TryGetProperty("rows", out var rows)
+            || rows.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<GroupedSubscriptionForecast>();
+        }
+
+        var columnsByName = GetColumnIndexByName(properties);
+        if (!columnsByName.TryGetValue("totalCost", out var costIndex)
+            && !columnsByName.TryGetValue("Cost", out costIndex))
+        {
+            return Array.Empty<GroupedSubscriptionForecast>();
+        }
+
+        columnsByName.TryGetValue("Currency", out var currencyIndex);
+        columnsByName.TryGetValue("SubscriptionId", out var subscriptionIdIndex);
+        columnsByName.TryGetValue("SubscriptionName", out var subscriptionNameIndex);
+
+        var result = new List<GroupedSubscriptionForecast>();
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            var rowLength = row.GetArrayLength();
+            if (costIndex >= rowLength || row[costIndex].ValueKind != JsonValueKind.Number || !row[costIndex].TryGetDecimal(out var cost))
+            {
+                continue;
+            }
+
+            string? currency = null;
+            if (currencyIndex >= 0 && currencyIndex < rowLength && row[currencyIndex].ValueKind == JsonValueKind.String)
+            {
+                currency = row[currencyIndex].GetString();
+            }
+
+            string? subscriptionId = null;
+            if (subscriptionIdIndex >= 0 && subscriptionIdIndex < rowLength && row[subscriptionIdIndex].ValueKind == JsonValueKind.String)
+            {
+                subscriptionId = row[subscriptionIdIndex].GetString();
+            }
+
+            string? subscriptionName = null;
+            if (subscriptionNameIndex >= 0 && subscriptionNameIndex < rowLength && row[subscriptionNameIndex].ValueKind == JsonValueKind.String)
+            {
+                subscriptionName = row[subscriptionNameIndex].GetString();
+            }
+
+            if (string.IsNullOrWhiteSpace(subscriptionName))
+            {
+                continue;
+            }
+
+            result.Add(new GroupedSubscriptionForecast(
+                subscriptionId,
+                subscriptionName,
+                cost,
+                currency));
+        }
+
+        return result;
+    }
+
+    private async Task<(decimal Cost, string? Currency, int RowCount)?> RequestForecastForSubscriptionScopeAsync(
+        HttpClient client,
+        string subscriptionId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        CancellationToken cancellationToken)
+    {
+        var normalizedSubscriptionId = NormalizeSubscriptionId(subscriptionId);
+        if (string.IsNullOrWhiteSpace(normalizedSubscriptionId))
+        {
+            WriteForecastTrace($"Direct subscription scope skipped due invalid subscriptionId format: {subscriptionId}");
+            return null;
+        }
+
+        var scope = $"subscriptions/{normalizedSubscriptionId}";
+        var url = $"https://management.azure.com/{scope}/providers/Microsoft.CostManagement/forecast?api-version=2025-03-01";
+        var payload = new
+        {
+            type = "Usage",
+            timeframe = "Custom",
+            includeActualCost = false,
+            includeFreshPartialCost = false,
+            timePeriod = new
+            {
+                from = periodStart.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                to = periodEnd.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            },
+            dataset = new
+            {
+                granularity = "Monthly",
+                aggregation = new
+                {
+                    totalCost = new
+                    {
+                        name = "Cost",
+                        function = "Sum",
+                    },
+                },
+            },
+        };
+
+        var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = content,
+        };
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            WriteForecastTrace($"Direct subscription scope call failed. status={(int)response.StatusCode}, reason={response.StatusCode}, subscriptionId={subscriptionId}, body={Truncate(errorBody, 300)}");
+            _logger.LogWarning(
+                "Azure direct subscription forecast call failed. status={StatusCode} ({Reason}), subscriptionId={SubscriptionId}, body={Body}",
+                (int)response.StatusCode,
+                response.StatusCode,
+                normalizedSubscriptionId,
+                Truncate(errorBody, 1200));
+            return null;
+        }
+
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
+        if (!document.RootElement.TryGetProperty("properties", out var properties)
+            || !properties.TryGetProperty("rows", out var rows)
+            || rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        decimal totalCost = 0m;
+        string? currency = null;
+        var rowCount = 0;
+
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() == 0)
+            {
+                continue;
+            }
+
+            rowCount += 1;
+
+            var firstValue = row[0];
+            if (firstValue.ValueKind == JsonValueKind.Number && firstValue.TryGetDecimal(out var rowCost))
+            {
+                totalCost += rowCost;
+            }
+
+            if (row.GetArrayLength() > 3 && row[3].ValueKind == JsonValueKind.String)
+            {
+                currency = row[3].GetString();
+            }
+        }
+
+        return (totalCost, currency, rowCount);
+    }
+
+    private static Dictionary<string, int> GetColumnIndexByName(JsonElement properties)
+    {
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (!properties.TryGetProperty("columns", out var columns) || columns.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var index = 0;
+        foreach (var column in columns.EnumerateArray())
+        {
+            if (column.ValueKind == JsonValueKind.Object
+                && column.TryGetProperty("name", out var name)
+                && name.ValueKind == JsonValueKind.String)
+            {
+                var key = name.GetString();
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    result[key] = index;
+                }
+            }
+
+            index += 1;
+        }
+
+        return result;
+    }
+
+    private static string Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Length <= maxLength
+            ? value
+            : value[..maxLength] + "...";
+    }
+
+    private static DateTime GetEffectiveForecastStart(DateTime billingPeriodStart)
+    {
+        var todayUtc = DateTime.UtcNow.Date;
+        var monthStartUtc = new DateTime(billingPeriodStart.Year, billingPeriodStart.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var monthEndUtc = new DateTime(billingPeriodStart.Year, billingPeriodStart.Month, DateTime.DaysInMonth(billingPeriodStart.Year, billingPeriodStart.Month), 23, 59, 59, DateTimeKind.Utc);
+
+        // Azure Cost Management forecast rejects windows that start in the past.
+        // Caller will skip request when returned start is greater than period end.
+        if (todayUtc > monthEndUtc.Date) return monthEndUtc.AddSeconds(1);
+
+        return todayUtc > monthStartUtc.Date ? todayUtc : monthStartUtc;
+    }
+
+    private static string? NormalizeSubscriptionId(string? subscriptionId)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionId))
+        {
+            return null;
+        }
+
+        var value = subscriptionId.Trim();
+
+        // Accept either GUID or full resource path: /subscriptions/{guid}
+        const string marker = "/subscriptions/";
+        var markerIndex = value.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (markerIndex >= 0)
+        {
+            value = value[(markerIndex + marker.Length)..];
+        }
+
+        var slashIndex = value.IndexOf('/');
+        if (slashIndex >= 0)
+        {
+            value = value[..slashIndex];
+        }
+
+        return Guid.TryParse(value, out var parsed) ? parsed.ToString() : null;
+    }
+
+    private static void WriteForecastTrace(string message)
+    {
+        try
+        {
+            var logDirectory = Path.Combine(AppContext.BaseDirectory, "logs");
+            Directory.CreateDirectory(logDirectory);
+            var filePath = Path.Combine(logDirectory, "forecast-debug.log");
+            var line = $"{DateTime.UtcNow:O} {message}{Environment.NewLine}";
+            File.AppendAllText(filePath, line, Encoding.UTF8);
+        }
+        catch
+        {
+            // Intentionally ignore trace write failures to avoid impacting API flow.
+        }
+    }
+
     private static IEnumerable<DbParameterModel> CreateCommonParameters(CostQueryParameters query)
     {
         var startDate = query.StartDate?.ToDateTime(TimeOnly.MinValue);
@@ -410,6 +1268,10 @@ public class CostQueryService : ICostQueryService
     }
 
     private sealed record TrendAggregate(DateOnly MonthStart, decimal BilledCost, decimal EffectiveCost);
+
+    private sealed record SubscriptionScope(string? SubscriptionId, string SubscriptionName);
+
+    private sealed record GroupedSubscriptionForecast(string? SubscriptionId, string SubscriptionName, decimal Cost, string? Currency);
 
     private sealed record DbParameterModel(string Name, object? Value);
 }

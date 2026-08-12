@@ -3,6 +3,7 @@ param(
     [string]$Configuration = "Release",
     [string]$ApiProjectPath = "Backend/AzureFinOps.Api/AzureFinOps.Api.csproj",
     [string]$PublishOutputPath = "publish-site",
+    [string]$FrontendProjectPath = "Frontend",
     [string]$FrontendDistPath,
     [switch]$SkipFrontend,
     [switch]$CleanOutput
@@ -32,8 +33,10 @@ function Find-FrontendDist {
         return $null
     }
 
-    $browserDirs = Get-ChildItem -LiteralPath $distRoot -Directory -Recurse |
-        Where-Object { $_.Name -ieq "browser" }
+    $browserDirs = @(
+        Get-ChildItem -LiteralPath $distRoot -Directory -Recurse |
+            Where-Object { $_.Name -ieq "browser" }
+    )
 
     if (-not $browserDirs -or $browserDirs.Count -eq 0) {
         return $null
@@ -56,6 +59,7 @@ if (-not (Test-Path -LiteralPath $resolvedApiProject)) {
 
 $resolvedPublishOutput = Join-Path $repoRoot $PublishOutputPath
 $resolvedWwwroot = Join-Path $resolvedPublishOutput "wwwroot"
+$resolvedFrontendProject = Join-Path $repoRoot $FrontendProjectPath
 
 if ($CleanOutput) {
     Write-Host "Cleaning publish output: $resolvedPublishOutput"
@@ -79,6 +83,22 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not $SkipFrontend) {
+    if (-not (Test-Path -LiteralPath $resolvedFrontendProject)) {
+        throw "Frontend project path not found: $resolvedFrontendProject"
+    }
+
+    Write-Host "Building frontend application..."
+    Push-Location $resolvedFrontendProject
+    try {
+        & npm run build
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm run build failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
     if ([string]::IsNullOrWhiteSpace($FrontendDistPath)) {
         $FrontendDistPath = Find-FrontendDist -RepoRoot $repoRoot
     }

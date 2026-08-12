@@ -40,3 +40,10 @@ export interface TopVirtualMachineCost {
   billingCurrency: string | null;
   billedCost: number;
 }
+
+export interface SubscriptionForecastCost {
+  billingPeriod: string;
+  subscriptionName: string;
+  forecastCost: number;
+  currency: string | null;
+}

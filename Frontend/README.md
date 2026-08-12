@@ -1,59 +1,142 @@
-# AzurefinopsFrontend
+# AzureFinOps Frontend (Module 3)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.3.
+## Overview
 
-## Development server
+This module contains the Angular frontend dashboard.
 
-To start a local development server, run:
+Key points:
+- Angular standalone architecture.
+- Tailwind-based styling with brand tokens.
+- ECharts for dashboard visualizations.
+- Same-origin runtime model with backend API under /api/v1.
 
-```bash
-ng serve
-```
+## Prerequisites (Build Machine)
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Required to build frontend artifacts:
+- Node.js 20+ or 22+ (LTS recommended).
+- npm (comes with Node.js).
 
-## Code scaffolding
+Check versions:
+- node --version
+- npm --version
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Install dependencies:
+- cd Frontend
+- npm install
 
-```bash
-ng generate component component-name
-```
+## Local Development
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Run development server with API proxy:
+- npm start
 
-```bash
-ng generate --help
-```
+This uses proxy.conf.json so frontend calls to /api target local backend without CORS changes.
 
-## Building
+Build production bundle:
+- npm run build
 
-To build the project run:
+Output folder:
+- Frontend/dist/azurefinops-frontend/browser
 
-```bash
-ng build
-```
+## Deployment Model (IIS)
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+This project is deployed together with the backend in one IIS site:
 
-## Running unit tests
+- Site root: backend published files (web.config, appsettings, dll/exe).
+- Site root/wwwroot: frontend static files (index.html, js, css, assets).
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Runtime routes:
+- Frontend pages: /
+- API endpoints: /api/v1/*
+- Swagger: /swagger
 
-```bash
-ng test
-```
+## Server Setup (Windows Server + IIS)
 
-## Running end-to-end tests
+### 1) Install IIS role and features
 
-For end-to-end (e2e) testing, run:
+PowerShell as Administrator:
+- Install-WindowsFeature Web-Server, Web-WebServer, Web-Common-Http, Web-Default-Doc, Web-Static-Content, Web-Http-Errors, Web-Http-Logging, Web-Request-Monitor, Web-Stat-Compression, Web-Filtering, Web-Windows-Auth, Web-Mgmt-Tools
 
-```bash
-ng e2e
-```
+### 2) Install .NET Hosting Bundle (required for ASP.NET Core in IIS)
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+Download and install:
+- https://aka.ms/dotnet/8.0/dotnet-hosting-win.exe
 
-## Additional Resources
+Silent install example:
+- Start-Process "C:\Temp\dotnet-hosting-win.exe" -ArgumentList "/install /quiet /norestart OPT_NO_X86=1" -Wait
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Restart IIS:
+- iisreset
+
+Validate IIS module:
+- & "$env:windir\System32\inetsrv\appcmd.exe" list modules /text:name | Select-String AspNetCoreModuleV2
+
+### 3) Validate runtime on server
+
+- & "C:\Program Files\dotnet\dotnet.exe" --list-runtimes
+
+Expected:
+- Microsoft.AspNetCore.App 8.x
+- Microsoft.NETCore.App 8.x
+
+## Publish and Package
+
+From repository root:
+- pwsh .\Backend\scripts\publish-iis-site.ps1 -CleanOutput
+
+What this script does:
+- Publishes backend to publish-site.
+- Builds frontend with npm run build.
+- Copies Frontend/dist/.../browser to publish-site/wwwroot.
+- Validates publish-site/web.config and publish-site/wwwroot/index.html.
+
+Alternative backend-only mode:
+- pwsh .\Backend\scripts\publish-iis-site.ps1 -CleanOutput -SkipFrontend
+
+## IIS Site Configuration
+
+1. Create folder on server, for example:
+- C:\inetpub\FinOps
+
+2. Copy all files from local publish-site to server folder.
+
+3. Create IIS site pointing to C:\inetpub\FinOps.
+
+4. Application Pool:
+- .NET CLR version: No Managed Code
+- Managed pipeline mode: Integrated
+
+5. Authentication:
+- Enable Windows Authentication (if corporate SSO required).
+- Disable Anonymous Authentication only if your auth model requires it.
+
+6. Ensure file system permissions for app pool identity on C:\inetpub\FinOps.
+
+## Post-Deployment Validation
+
+Validate these URLs:
+- http://<server>/
+- http://<server>/api/v1/health
+- http://<server>/swagger
+
+If root fails with 500.19:
+- Check web.config encoding and syntax.
+- Confirm AspNetCoreModuleV2 is installed.
+
+If frontend loads but API fails:
+- Confirm backend process started.
+- Confirm appsettings connection string is valid.
+- Check Event Viewer and IIS logs.
+
+## Troubleshooting Checklist
+
+1. dotnet command not recognized in shell:
+- Use full path C:\Program Files\dotnet\dotnet.exe.
+
+2. 500.19 with code 0x8007000d:
+- Usually invalid web.config or missing IIS ASP.NET Core module.
+
+3. API path duplication (/api/api/...):
+- Frontend must use base /api/v1 once.
+
+4. Frontend not updating after deploy:
+- Clear browser cache or deploy with fresh hashed assets from latest build.

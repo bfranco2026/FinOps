@@ -191,4 +191,48 @@ public class CostsController : ControllerBase
         var results = await _costQueryService.GetTopVirtualMachinesAsync(query, take, cancellationToken);
         return Ok(results);
     }
+
+    /// <summary>
+    /// Returns Azure Cost Management official forecast grouped by subscription for a billing period.
+    /// </summary>
+    /// <param name="billingPeriod">Billing period in YYYYMM format.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("azure-forecast-by-subscription")]
+    [ProducesResponseType(typeof(IReadOnlyList<SubscriptionForecastCostDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<SubscriptionForecastCostDto>>> GetAzureForecastBySubscriptionAsync(
+        [FromQuery] string billingPeriod,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(billingPeriod) || billingPeriod.Length != 6 || !billingPeriod.All(char.IsDigit))
+        {
+            return BadRequest("billingPeriod must be provided in YYYYMM format.");
+        }
+
+        var results = await _costQueryService.GetAzureForecastBySubscriptionAsync(billingPeriod, cancellationToken);
+        return Ok(results);
+    }
+
+    /// <summary>
+    /// Returns Azure Cost Management forecast for the remaining portion of the selected year grouped by subscription.
+    /// </summary>
+    /// <param name="year">Target year in YYYY format.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("azure-forecast-remaining-year-by-subscription")]
+    [ProducesResponseType(typeof(IReadOnlyList<SubscriptionForecastCostDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<SubscriptionForecastCostDto>>> GetAzureForecastRemainingYearBySubscriptionAsync(
+        [FromQuery] int year,
+        CancellationToken cancellationToken = default)
+    {
+        if (year < 2000 || year > 9999)
+        {
+            return BadRequest("year must be provided in YYYY format.");
+        }
+
+        var results = await _costQueryService.GetAzureForecastRemainingYearBySubscriptionAsync(year, cancellationToken);
+        return Ok(results);
+    }
 }

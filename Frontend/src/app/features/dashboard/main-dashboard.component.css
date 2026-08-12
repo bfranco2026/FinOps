@@ -43,9 +43,57 @@
   background: color-mix(in srgb, var(--color-neutral) 45%, var(--color-surface-alt));
 }
 
+.year-chip {
+  min-height: 2.15rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  padding: 0.3rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.year-chip--active {
+  background: color-mix(in srgb, var(--color-primary) 86%, white 14%);
+  border-color: color-mix(in srgb, var(--color-primary) 72%, var(--color-border));
+  color: #ffffff;
+}
+
+.ranking-item {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-surface-alt) 70%, transparent) 0%,
+    color-mix(in srgb, var(--color-panel) 92%, transparent) 100%
+  );
+}
+
+.ranking-track {
+  height: 0.52rem;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface-alt) 80%, var(--color-border));
+  overflow: hidden;
+}
+
+.ranking-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-primary) 0%, var(--color-secondary) 100%);
+}
+
+.year-chip:focus-visible,
+.ranking-item:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn-primary,
-  .btn-secondary {
+  .btn-secondary,
+  .year-chip,
+  .ranking-bar {
     transition: none;
   }
 }

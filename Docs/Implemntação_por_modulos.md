@@ -132,7 +132,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
   → staging → `CostFact`), idempotência, reconciliação e views — ver
   [TestPlan_phase1.md](TestPlan_phase1.md), Etapas B a F.
 
-### Módulo 2 — Backend / API (.NET 8 + EF Core) ✅ IMPLEMENTADO (V1)
+### Módulo 2 — Backend / API (.NET 8 + EF Core) ✅ IMPLEMENTADO (V1+) 
 **Objetivo:** expor os dados do banco de forma segura e performática.
 - API REST .NET 8, EF Core (read-mostly sobre as views).
 - Autenticação **Windows Auth / Entra ID**.
@@ -145,16 +145,41 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
     - `GET /api/v1/costs/daily-by-subscription`
     - `GET /api/v1/costs/by-application`
     - `GET /api/v1/costs/chargeback-by-cost-center`
+    - `GET /api/v1/costs/monthly-trend`
+    - `GET /api/v1/costs/monthly-trend-advanced`
+    - `GET /api/v1/costs/top-resources`
+    - `GET /api/v1/costs/top-vms`
+    - `GET /api/v1/costs/azure-forecast-by-subscription`
+    - `GET /api/v1/costs/azure-forecast-remaining-year-by-subscription`
     - `GET /api/v1/health`
   - Swagger/OpenAPI ativo em `/swagger` com XML comments.
   - `web.config` incluído para hospedagem no IIS com ASP.NET Core Module.
+  - Publicação automatizada validada via `Backend/scripts/publish-iis-site.ps1`.
 
-### Módulo 3 — Dashboard Principal (Angular)
+### Módulo 3 — Dashboard Principal (Angular) ✅ IMPLEMENTADO (V1)
 **Objetivo:** primeira tela de valor para o usuário.
 - Gasto mês atual, forecast, variação vs mês anterior.
 - Top 10 subscriptions / resource groups / serviços.
 - **Gráficos nativos com ECharts/Highcharts empacotados localmente** (sem BI externo).
 - **Entregável**: dashboard navegável consumindo a API.
+- **Escopo entregue nesta versão:**
+  - Filtro superior compacto por subscription (único controle de filtro por subscription).
+  - Matriz mensal por subscription com seletor de ano e gráfico anual de tendência.
+  - Legenda do gráfico anual como elemento visual no rodapé (sem ação de filtro por clique).
+  - Gráfico mensal por subscription com seletor de mês.
+  - KPIs alinhados ao uso operacional:
+    - Mensal: `Actual cost`, `Forecast end of month`, `Saving vs previous month`.
+    - Anual: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
+  - Cache local de forecast no frontend e resiliência de carregamento para evitar que falha no forecast anual limpe o forecast mensal.
+
+---
+
+## 🆕 Atualizações recentes (2026-08)
+
+- Forecast Azure por subscription estabilizado com estratégia preferencial por escopo direto de subscription no backend.
+- Endpoint anual de forecast restante do ano disponibilizado para KPI anual (`Forecast year end`).
+- Publicação IIS validada para backend + frontend no mesmo artefato de site.
+- Plano detalhado de backfill histórico mensal criado em `Docs/Plano_Backfill_Historico_Mensal.md` para preencher 2025 e meses faltantes de 2026 sem interferir no pipeline automático futuro.
 
 ### Módulo 4 — Dashboard Advisor
 - Recomendações de economia (Advisor, RIs, Savings Plans, AHB).

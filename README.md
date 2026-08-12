@@ -6,8 +6,9 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 
 - Module 0 (Data foundation): implemented and validated with EF Core migrations and SQL programmability.
 - Module 1 (Collection/ingestion): implemented and validated with operational runbook.
-- Module 2 (Backend API): implemented (v1) with layered architecture and Swagger.
-- Module 3+ (Dashboards and advanced features): planned.
+- Module 2 (Backend API): implemented and expanded with Azure forecast endpoints and IIS publishing flow.
+- Module 3 (Main dashboard): implemented with Angular, ECharts, KPI cards, subscription filter, and forecast integration.
+- Module 4+ (Advanced dashboards and features): planned.
 
 ## Repository Structure
 
@@ -49,5 +50,27 @@ Collection module:
 - SQL schema is managed by EF Core migrations and generated schema.sql.
 - Backend includes web.config for IIS hosting with ASP.NET Core Module.
 - Production connection strings and secrets must be provided via secure configuration (not source control).
+
+## Recent Updates (2026-08)
+
+Backend:
+- Added endpoint `GET /api/v1/costs/azure-forecast-by-subscription` for monthly forecast by subscription.
+- Added endpoint `GET /api/v1/costs/azure-forecast-remaining-year-by-subscription` for current-year remaining forecast by subscription.
+- Extended `ICostQueryService` and `CostQueryService` with direct subscription-scope forecast strategy and remaining-year forecast retrieval.
+- Published backend and frontend bundle together through `Backend/scripts/publish-iis-site.ps1` and validated output structure.
+
+Frontend:
+- Implemented top compact subscription filter below dashboard title.
+- Updated annual chart legend to visual-only behavior and moved it to the chart footer.
+- Removed legend click filtering so only top filter controls subscription selection.
+- Refined KPI semantics to align with Azure portal expectations:
+	- Monthly: `Actual cost`, `Forecast end of month`, `Saving vs previous month`.
+	- Yearly: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
+- Added local caching for forecast API calls and isolated forecast endpoint failures so annual forecast failures do not clear monthly forecast data.
+
+Validation:
+- `dotnet build` (Backend): passed.
+- `npm run build` (Frontend): passed.
+- IIS publish script: completed successfully.
 
 
