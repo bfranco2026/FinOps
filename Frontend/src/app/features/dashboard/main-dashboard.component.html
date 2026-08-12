@@ -1,0 +1,168 @@
+<main id="main-content" class="min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+  <section class="mx-auto max-w-[1400px] p-4 md:p-6 lg:p-8">
+    <header class="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Module 3</p>
+        <h1 class="text-3xl font-bold tracking-tight md:text-4xl">Main Cost Dashboard</h1>
+        <p class="mt-1 text-sm text-[var(--color-text-muted)]">Operational visibility for Azure costs with forecast and top cost drivers.</p>
+      </div>
+      <div class="rounded-2xl bg-[var(--color-panel)] px-4 py-3 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Next Forecast</p>
+        <p class="text-2xl font-bold text-[var(--color-primary)]">{{ nextForecast() | currency: 'USD' : 'symbol' : '1.2-2' }}</p>
+      </div>
+    </header>
+
+    <form
+      class="mb-6 grid grid-cols-1 gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)] md:grid-cols-2 lg:grid-cols-6"
+      [formGroup]="filterForm"
+      (ngSubmit)="applyFilters()"
+      aria-label="Dashboard filters"
+    >
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="text-[var(--color-text-muted)]">Start date</span>
+        <input class="input-field" type="date" formControlName="startDate" />
+      </label>
+
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="text-[var(--color-text-muted)]">End date</span>
+        <input class="input-field" type="date" formControlName="endDate" />
+      </label>
+
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="text-[var(--color-text-muted)]">Subscription</span>
+        <input class="input-field" type="text" formControlName="subscriptionName" list="subscription-options" />
+      </label>
+
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="text-[var(--color-text-muted)]">Billing period (YYYYMM)</span>
+        <input class="input-field" type="text" maxlength="6" formControlName="billingPeriod" />
+      </label>
+
+      <label class="flex flex-col gap-1 text-sm">
+        <span class="text-[var(--color-text-muted)]">Resource type</span>
+        <input class="input-field" type="text" formControlName="resourceType" />
+      </label>
+
+      <div class="flex items-end gap-2">
+        <button class="btn-primary" type="submit">Apply</button>
+        <button class="btn-secondary" type="button" (click)="clearFilters()">Reset</button>
+      </div>
+    </form>
+
+    <datalist id="subscription-options">
+      @for (subscription of availableSubscriptions(); track subscription) {
+        <option [value]="subscription"></option>
+      }
+    </datalist>
+
+    @if (loading()) {
+      <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-6" aria-live="polite">
+        Loading dashboard data...
+      </div>
+    }
+
+    @if (errorMessage(); as error) {
+      <div class="mb-4 rounded-2xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] p-4 text-sm text-[var(--color-danger)]" role="alert">
+        {{ error }}
+      </div>
+    }
+
+    @if (!loading()) {
+      <section class="mb-6 grid gap-4 md:grid-cols-3">
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total billed</p>
+          <p class="mt-2 text-2xl font-semibold">{{ totalBilledCost() | currency: 'USD' : 'symbol' : '1.2-2' }}</p>
+        </article>
+
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total effective</p>
+          <p class="mt-2 text-2xl font-semibold">{{ totalEffectiveCost() | currency: 'USD' : 'symbol' : '1.2-2' }}</p>
+        </article>
+
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Top resource type</p>
+          <p class="mt-2 text-xl font-semibold">{{ topResourceType() }}</p>
+        </article>
+      </section>
+
+      <section class="mb-6 grid gap-4 lg:grid-cols-3">
+        <article class="lg:col-span-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <header class="mb-3 flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Monthly Trend with Forecast</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">Billed + average line</span>
+          </header>
+          <div #trendChart class="h-[320px] w-full" role="img" aria-label="Monthly billed cost trend chart with forecast"></div>
+        </article>
+
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <h2 class="mb-3 text-lg font-semibold">Top 10 Virtual Machines</h2>
+          <ul class="space-y-2 text-sm">
+            @for (vm of topVirtualMachines(); track vm.resourceId) {
+              <li class="rounded-xl border border-[var(--color-border)] p-2">
+                <p class="font-medium">{{ vm.resourceName ?? 'Unnamed VM' }}</p>
+                <p class="text-xs text-[var(--color-text-muted)]">{{ vm.subscriptionName ?? 'Unknown subscription' }}</p>
+                <p class="mt-1 font-semibold text-[var(--color-primary)]">{{ vm.billedCost | currency: 'USD' : 'symbol' : '1.2-2' }}</p>
+              </li>
+            }
+          </ul>
+        </article>
+      </section>
+
+      <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <header class="mb-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-semibold">Daily Cost by Subscription</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">Click a non-forecast point in the monthly chart to drill down.</span>
+          </div>
+
+          @if (selectedDrilldownMonth(); as selectedMonth) {
+            <button class="btn-secondary" type="button" (click)="clearDrilldown()">
+              Filtered: {{ selectedMonth }} (clear)
+            </button>
+          }
+        </header>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full border-separate border-spacing-y-2 text-sm">
+            <thead>
+              <tr>
+                <th class="text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Date</th>
+                <th class="text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Subscription</th>
+                <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Billed</th>
+                <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Effective</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredDailyBySubscription(); track row.usageDate + (row.subscriptionId ?? '')) {
+                <tr class="rounded-xl bg-[var(--color-surface-alt)]">
+                  <td class="rounded-l-xl px-3 py-2">{{ row.usageDate | date: 'yyyy-MM-dd' }}</td>
+                  <td class="px-3 py-2">{{ row.subscriptionName ?? 'Unknown' }}</td>
+                  <td class="px-3 py-2 text-right font-medium">{{ row.billedCost | currency: 'USD' : 'symbol' : '1.2-2' }}</td>
+                  <td class="rounded-r-xl px-3 py-2 text-right">{{ row.effectiveCost | currency: 'USD' : 'symbol' : '1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <header class="mb-3 flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Top 15 Resources</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Highest billed cost</span>
+        </header>
+
+        <ol class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          @for (resource of topResources(); track resource.resourceId) {
+            <li class="rounded-xl border border-[var(--color-border)] p-3">
+              <p class="text-xs text-[var(--color-text-muted)]">{{ resource.resourceType ?? 'Unknown type' }}</p>
+              <p class="font-medium">{{ resource.resourceName ?? 'Unnamed resource' }}</p>
+              <p class="text-xs text-[var(--color-text-muted)]">{{ resource.subscriptionName ?? 'Unknown subscription' }}</p>
+              <p class="mt-2 font-semibold text-[var(--color-primary)]">{{ resource.billedCost | currency: 'USD' : 'symbol' : '1.2-2' }}</p>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </section>
+</main>

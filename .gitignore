@@ -81,3 +81,6 @@ npm-debug.log*
 # MyFiles
 backup/
 temp/
+
+# Publish artifacts
+/publish-site/

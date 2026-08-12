@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+.input-field {
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface-alt);
+  color: var(--color-text-primary);
+  padding: 0.55rem 0.75rem;
+  min-height: 2.5rem;
+}
+
+.input-field:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
+  outline-offset: 1px;
+}
+
+.btn-primary {
+  min-height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-primary);
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  filter: brightness(0.96);
+}
+
+.btn-secondary {
+  min-height: 2.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-alt);
+  color: var(--color-text-primary);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+}
+
+.btn-secondary:hover {
+  background: color-mix(in srgb, var(--color-neutral) 45%, var(--color-surface-alt));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .btn-secondary {
+    transition: none;
+  }
+}

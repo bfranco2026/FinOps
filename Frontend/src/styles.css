@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root {
+	color-scheme: light;
+	--font-display: "Century Gothic", "Arial", sans-serif;
+	--font-body: Arial, "Segoe UI", sans-serif;
+
+	/* Extracted from brand assets (Corporate Logo + SWM Colors). */
+	--color-primary: #182090;
+	--color-secondary: #c0a0c8;
+	--color-neutral: #e0d8d0;
+	--color-origin: #c0a088;
+	--color-nature: #708880;
+	--color-serenity: #d0e0d0;
+	--color-accent: #60b0e0;
+
+	--color-surface: #f2f4fb;
+	--color-surface-alt: #eaedf7;
+	--color-panel: #ffffff;
+	--color-border: #d2d8e8;
+	--color-text-primary: #1b2242;
+	--color-text-muted: #566388;
+	--color-danger: #a32037;
+	--color-success: #1f7a57;
+
+	--shadow-soft: 0 8px 24px rgba(12, 27, 68, 0.08);
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+
+	--color-surface: #0f1325;
+	--color-surface-alt: #151d35;
+	--color-panel: #1b2542;
+	--color-border: #2f3d68;
+	--color-text-primary: #e5ebff;
+	--color-text-muted: #b0bdde;
+	--color-danger: #ff7f90;
+	--color-success: #88d6b7;
+
+	--shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	min-height: 100%;
+	background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--color-secondary) 25%, transparent) 0%, transparent 45%),
+		radial-gradient(circle at 95% 2%, color-mix(in srgb, var(--color-serenity) 24%, transparent) 0%, transparent 42%),
+		var(--color-surface);
+	color: var(--color-text-primary);
+	font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--font-display);
+	letter-spacing: -0.01em;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+}
+
+button {
+	cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+}

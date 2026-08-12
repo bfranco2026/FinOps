@@ -101,14 +101,15 @@ Publish:
 
 Automated publish script:
 - pwsh Backend/scripts/publish-iis-site.ps1 -CleanOutput -FrontendDistPath Frontend/dist/<app>/browser
+- Default output folder: publish-site (repository root)
 
 Backend-only publish (without frontend copy):
 - pwsh Backend/scripts/publish-iis-site.ps1 -CleanOutput -SkipFrontend
 
 Frontend copy step (before go-live):
 1. Build Angular frontend.
-2. Copy generated files from `Frontend/.../dist/.../browser` to `publish/wwwroot`.
-3. Ensure `publish/wwwroot/index.html` exists.
+2. Copy generated files from `Frontend/.../dist/.../browser` to `publish-site/wwwroot`.
+3. Ensure `publish-site/wwwroot/index.html` exists.
 
 IIS site setup:
 1. Create a new IIS site pointing to publish folder.

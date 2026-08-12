@@ -1,8 +1,8 @@
 {
   "manifestVersion": "2024-04-01",
-  "byteCount": 83182,
+  "byteCount": 102403,
   "blobCount": 1,
-  "dataRowCount": 713,
+  "dataRowCount": 846,
   "exportConfig": {
     "exportName": "devtest-focus-cost",
     "resourceId": "/subscriptions/4517ceb1-9564-429f-ab52-b97a0ec08aa4/providers/Microsoft.CostManagement/exports/devtest-focus-cost",
@@ -21,17 +21,17 @@
     "rootFolderPath": "exports"
   },
   "runInfo": {
-    "executionType": "OnDemand",
-    "submittedTime": "2026-08-10T13:29:21.5475404Z",
-    "runId": "c65ea3f3-1bce-434c-b6e6-80ec9ff17d03",
+    "executionType": "Scheduled",
+    "submittedTime": "2026-08-12T11:38:00.9340987Z",
+    "runId": "13dffbf5-87ed-4763-a113-65df3b0fce74",
     "startDate": "2026-08-01T00:00:00",
-    "endDate": "2026-08-10T00:00:00Z"
+    "endDate": "2026-08-12T00:00:00+00:00"
   },
   "blobs": [
     {
-      "blobName": "exports/devtest-focus-cost/20260801-20260831/c65ea3f3-1bce-434c-b6e6-80ec9ff17d03/part_0_0001.csv.gz",
-      "byteCount": 83182,
-      "dataRowCount": 713
+      "blobName": "exports/devtest-focus-cost/20260801-20260831/13dffbf5-87ed-4763-a113-65df3b0fce74/part_0_0001.csv.gz",
+      "byteCount": 102403,
+      "dataRowCount": 846
     }
   ]
 }

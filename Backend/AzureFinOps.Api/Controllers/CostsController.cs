@@ -19,6 +19,50 @@ public class CostsController : ControllerBase
     }
 
     /// <summary>
+    /// Returns month-over-month billed and effective costs using seasonal-aware forecast with linear fallback.
+    /// </summary>
+    /// <param name="query">Optional filters for date range, subscription, billing period and resource type.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("monthly-trend-advanced")]
+    [ProducesResponseType(typeof(IReadOnlyList<MonthlyTrendPointDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<MonthlyTrendPointDto>>> GetMonthlyTrendAdvancedAsync(
+        [FromQuery] CostQueryParameters query,
+        CancellationToken cancellationToken)
+    {
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var results = await _costQueryService.GetMonthlyTrendWithSeasonalForecastAsync(query, cancellationToken);
+        return Ok(results);
+    }
+
+    /// <summary>
+    /// Returns month-over-month billed and effective costs with average line and next-month forecast.
+    /// </summary>
+    /// <param name="query">Optional filters for date range, subscription, billing period and resource type.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("monthly-trend")]
+    [ProducesResponseType(typeof(IReadOnlyList<MonthlyTrendPointDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<MonthlyTrendPointDto>>> GetMonthlyTrendAsync(
+        [FromQuery] CostQueryParameters query,
+        CancellationToken cancellationToken)
+    {
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var results = await _costQueryService.GetMonthlyTrendWithForecastAsync(query, cancellationToken);
+        return Ok(results);
+    }
+
+    /// <summary>
     /// Returns daily billed and effective cost totals grouped by subscription.
     /// </summary>
     /// <param name="query">Optional filters for date range, subscription and billing period.</param>
@@ -87,6 +131,64 @@ public class CostsController : ControllerBase
             return NoContent();
         }
 
+        return Ok(results);
+    }
+
+    /// <summary>
+    /// Returns the top costliest resources for the selected filters.
+    /// </summary>
+    /// <param name="query">Optional filters for date range, subscription, billing period and resource type.</param>
+    /// <param name="take">Maximum number of rows returned. Default is 15.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("top-resources")]
+    [ProducesResponseType(typeof(IReadOnlyList<TopResourceCostDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<TopResourceCostDto>>> GetTopResourcesAsync(
+        [FromQuery] CostQueryParameters query,
+        [FromQuery] int take = 15,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0 || take > 100)
+        {
+            return BadRequest("take must be between 1 and 100.");
+        }
+
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var results = await _costQueryService.GetTopResourcesAsync(query, take, cancellationToken);
+        return Ok(results);
+    }
+
+    /// <summary>
+    /// Returns the top costliest virtual machines for the selected filters.
+    /// </summary>
+    /// <param name="query">Optional filters for date range, subscription, billing period and resource type.</param>
+    /// <param name="take">Maximum number of rows returned. Default is 10.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("top-vms")]
+    [ProducesResponseType(typeof(IReadOnlyList<TopVirtualMachineCostDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<TopVirtualMachineCostDto>>> GetTopVirtualMachinesAsync(
+        [FromQuery] CostQueryParameters query,
+        [FromQuery] int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0 || take > 100)
+        {
+            return BadRequest("take must be between 1 and 100.");
+        }
+
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var results = await _costQueryService.GetTopVirtualMachinesAsync(query, take, cancellationToken);
         return Ok(results);
     }
 }

@@ -2,7 +2,7 @@
 param(
     [string]$Configuration = "Release",
     [string]$ApiProjectPath = "Backend/AzureFinOps.Api/AzureFinOps.Api.csproj",
-    [string]$PublishOutputPath = "Backend/publish-site",
+    [string]$PublishOutputPath = "publish-site",
     [string]$FrontendDistPath,
     [switch]$SkipFrontend,
     [switch]$CleanOutput

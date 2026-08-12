@@ -32,7 +32,6 @@ A arquitetura ideal para um app funcional e atrativo seria:
 - Nenhuma dependencia externa, tudo rodando localmenente no backend e frontend. Nenhuma chamada externa para internet para , por exemplo, acessar CDNs, fontes ou outro componente.
 
 ## Layout/Design moderno
-	- Tentar usar ferramentas externas para design
 	- Padrão de cores, logotipos, ícones e outros componentes
 	- Padrão de reports
 	- Menus superiores e modernos
