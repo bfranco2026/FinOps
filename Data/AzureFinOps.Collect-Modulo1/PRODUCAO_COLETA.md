@@ -78,6 +78,14 @@ Criar tarefa com:
 3. Em caso de falha, localizar bloco:
    - `Erros por blob (N)`
 
+### 6.1 Regra de overwrite (MonthToDate)
+
+Para exports FOCUS com `OverwritePreviousReport`, o banco mantem apenas o
+snapshot corrente por `SubscriptionId + BillingPeriod`.
+
+Isso evita dupla contagem quando o mesmo mes e publicado novamente em run mais
+novo.
+
 ## 7. Modo diagnostico (somente troubleshooting)
 
 Para detalhar HTTP do SDK Azure:
@@ -100,3 +108,27 @@ Remove-Item Env:AZURE_SDK_VERBOSE
 3. `run_collect.ps1` executando manualmente com sucesso.
 4. Task Scheduler criado e testado por execucao manual da task.
 5. Log e SQL validados no dia seguinte ao primeiro agendamento.
+
+## 9. Runbook de reprocessamento controlado
+
+Use quando for necessario refazer o run mais recente (correcao de regra,
+falha parcial, ajuste operacional).
+
+1. Marcar blobs alvo como reprocessaveis em `cost.IngestionLog`:
+
+```sql
+UPDATE cost.IngestionLog
+SET Status = 'ERROR',
+    ErrorMessage = 'Manual reprocess',
+    FinishedAtUtc = SYSUTCDATETIME()
+WHERE BlobPath IN (<lista de blobs alvo>);
+```
+
+2. Executar coleta:
+
+```powershell
+.\run_collect.ps1
+```
+
+3. Validar que o resumo terminou com `error=0`.
+4. Validar no SQL que nao houve dupla contagem no `BillingPeriod` processado.

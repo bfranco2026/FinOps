@@ -75,8 +75,20 @@ SELECT OBJECT_DEFINITION(OBJECT_ID('cost.usp_MergeStagingToFact')) AS ProcedureD
 Conferir presenca de:
 1. `src_raw`
 2. `ROW_NUMBER() OVER (PARTITION BY r.RowHash ... )`
+3. `@CurrentManifestRunId`
+4. `INTO #src`
 
-### 6.3 Integridade basica de constraints/index
+### 6.3 Regra MonthToDate overwrite ativa
+
+Para export FOCUS com `OverwritePreviousReport`, a procedure deve sobrescrever
+somente o mesmo escopo logico (`SubscriptionId + BillingPeriod`) e manter
+parts do mesmo `ManifestRunId`.
+
+Validacao sugerida (ambiente de homologacao):
+1. reprocessar um run mais novo do mesmo mes;
+2. confirmar que nao ha dupla contagem por snapshots antigos na `cost.CostFact`.
+
+### 6.4 Integridade basica de constraints/index
 
 ```sql
 SELECT name, is_unique, type_desc
@@ -86,6 +98,14 @@ ORDER BY name;
 ```
 
 Esperado incluir `UX_CostFact_RowHash` como unico.
+
+## 10. Migrations relevantes da rodada atual
+
+1. `20260812103000_OverwriteMonthToDateSnapshots`
+2. `20260812111500_FixOverwriteMergeScope`
+
+Ambas reaplicam `cost.usp_MergeStagingToFact` com a logica de sobrescrita por
+snapshot mensal e correcoes de escopo para SQL Server.
 
 ## 7. Checklist operacional de seguranca
 

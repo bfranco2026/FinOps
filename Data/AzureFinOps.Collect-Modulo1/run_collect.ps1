@@ -27,8 +27,35 @@ if (-not (Test-Path $collector)) {
 Write-Host "Iniciando coleta em $(Get-Date -Format s)..."
 Write-Host "Log: $logFile"
 
-& $pythonExe $collector *>&1 | Tee-Object -FilePath $logFile
-$exitCode = $LASTEXITCODE
+$previousPSNativeSetting = $null
+$hasPSNativeSetting = $false
+$previousErrorActionPreference = $ErrorActionPreference
+
+try {
+    # Evita que stderr do Python (ex.: logging INFO) interrompa a execucao
+    # quando ErrorActionPreference global estiver em Stop.
+    $ErrorActionPreference = "Continue"
+
+    # Em PowerShell 7+, o stderr de comandos nativos pode virar ErrorRecord
+    # e interromper o script mesmo com ExitCode=0. Desativamos isso apenas
+    # durante a execucao do coletor para preservar o comportamento esperado.
+    $nativeSetting = Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
+    if ($null -ne $nativeSetting) {
+        $hasPSNativeSetting = $true
+        $previousPSNativeSetting = $nativeSetting.Value
+        $global:PSNativeCommandUseErrorActionPreference = $false
+    }
+
+    & $pythonExe $collector 2>&1 | Tee-Object -FilePath $logFile
+    $exitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+
+    if ($hasPSNativeSetting) {
+        $global:PSNativeCommandUseErrorActionPreference = $previousPSNativeSetting
+    }
+}
 
 if ($exitCode -ne 0) {
     Write-Error "Coleta finalizada com falha. ExitCode=$exitCode"

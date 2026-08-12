@@ -49,7 +49,8 @@ Export FOCUS (CSV ou Parquet) --> Storage Account (container)
   (`Tag_Application`, `Tag_CostCenter`, `Tag_Owner`, `Tag_Environment`).
 - **`cost.fn_ExtractResourceGroup`** — extrai o Resource Group do `ResourceId`.
 - **`cost.usp_MergeStagingToFact`** — MERGE idempotente (via `RowHash` SHA-256),
-  com `TRY_CONVERT` seguro para tipos.
+  com `TRY_CONVERT` seguro para tipos e regra de **overwrite por snapshot**
+  para exports `MonthToDate` (`SubscriptionId + BillingPeriod`).
 - **Views prontas**:
   - `cost.vw_DailyBySubscription` — custo diário por assinatura.
   - `cost.vw_CostByApplication` — custo consolidado por aplicação (VM + OS + disco + rede via tag).
@@ -69,6 +70,17 @@ usando o `manifest.json` para processar todos os *parts* na ordem correta:
 5. `BULK INSERT` no staging com `fast_executemany`.
 6. Chama a procedure de merge (staging → fato).
 7. Registra em `cost.IngestionLog` (idempotente — não reprocessa arquivo já carregado).
+
+### Regra de snapshot (importante)
+
+Os exports FOCUS deste projeto usam `timeFrame=MonthToDate` com
+`dataOverwriteBehavior=OverwritePreviousReport`.
+
+Na prática:
+1. um novo run do mesmo mês substitui o snapshot anterior;
+2. o merge remove runs antigos do mesmo `SubscriptionId + BillingPeriod`;
+3. parts do mesmo `ManifestRunId` são preservados durante a carga;
+4. meses diferentes coexistem normalmente (ex.: agosto e setembro).
 
 Autenticação via `DefaultAzureCredential`, permitindo uso de **Managed Identity**
 quando executado dentro de uma Azure Function ou VM (sem segredos no código).
@@ -229,6 +241,9 @@ Formas de correlacionar (da mais fraca à mais robusta):
   `AZURE_EXPORT_DIRECTORY` e processa todos os manifests encontrados nesse
   prefixo. Para validar uma subscription específica, use um diretório
   específico do export (ex.: `exports/devtest-focus-cost`).
+- Reprocessamento operacional: para refazer um blob já marcado como `DONE`,
+  atualize `cost.IngestionLog.Status` para `ERROR` (ou remova a linha em
+  ambiente de teste) e execute o coletor novamente.
 - FOCUS combina **custo real (BilledCost)** e **amortizado (EffectiveCost)** no
   mesmo arquivo.
 - Histórico de até **7 anos** disponível via export FOCUS.

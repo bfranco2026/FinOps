@@ -15,6 +15,15 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    DECLARE @CurrentManifestRunId NVARCHAR(200);
+
+    IF @SourceBlobPath IS NOT NULL
+    BEGIN
+        SELECT @CurrentManifestRunId = il.ManifestRunId
+        FROM cost.IngestionLog il
+        WHERE il.BlobPath = @SourceBlobPath;
+    END;
+
     ;WITH src_raw AS
     (
         SELECT
@@ -64,7 +73,7 @@ BEGIN
         FROM cost.Focus_Staging s
         WHERE (@SourceBlobPath IS NULL OR s.SourceBlobPath = @SourceBlobPath)
     ),
-    src AS
+    src_dedup AS
     (
         -- Evita duplicidade dentro do mesmo lote de staging: mesmo RowHash pode
         -- aparecer mais de uma vez no export e causar violacao de UX_CostFact_RowHash.
@@ -78,8 +87,69 @@ BEGIN
         ) d
         WHERE d.rn = 1
     )
+    SELECT
+        ChargePeriodStart,
+        ChargePeriodEnd,
+        BillingPeriod,
+        ProviderName,
+        SubscriptionId,
+        SubscriptionName,
+        ResourceGroup,
+        ResourceId,
+        ResourceName,
+        ResourceType,
+        ServiceCategory,
+        ServiceName,
+        ChargeCategory,
+        ChargeDescription,
+        RegionId,
+        RegionName,
+        BilledCost,
+        EffectiveCost,
+        ListCost,
+        ContractedCost,
+        BillingCurrency,
+        PricingQuantity,
+        PricingUnit,
+        CommitmentDiscountId,
+        CommitmentDiscountType,
+        CommitmentDiscountCategory,
+        Tag_Environment,
+        Tag_Application,
+        Tag_CostCenter,
+        Tag_Owner,
+        TagsJson,
+        SourceBlobPath,
+        RowHash
+    INTO #src
+    FROM src_dedup;
+
+    -- Azure FOCUS MonthToDate exports with OverwritePreviousReport replace the
+    -- previous snapshot for the same subscription and billing period. Keep rows
+    -- from the current manifest run (multi-part manifests share ManifestRunId)
+    -- and remove only older runs for the same logical period.
+    DELETE tgt
+    FROM cost.CostFact tgt
+    INNER JOIN (
+        SELECT DISTINCT
+            s.SubscriptionId,
+            s.BillingPeriod
+        FROM #src s
+        WHERE s.SubscriptionId IS NOT NULL
+          AND s.BillingPeriod IS NOT NULL
+    ) scope
+        ON scope.SubscriptionId = tgt.SubscriptionId
+       AND scope.BillingPeriod = tgt.BillingPeriod
+    LEFT JOIN cost.IngestionLog existing_run
+        ON existing_run.BlobPath = tgt.SourceBlobPath
+    WHERE @SourceBlobPath IS NOT NULL
+      AND (
+            @CurrentManifestRunId IS NULL
+            OR ISNULL(existing_run.ManifestRunId, '''') <> @CurrentManifestRunId
+      );
+
     MERGE cost.CostFact AS tgt
-    USING src ON tgt.RowHash = src.RowHash
+    USING #src AS src ON tgt.RowHash = src.RowHash
     WHEN NOT MATCHED BY TARGET THEN
         INSERT (ChargePeriodStart, ChargePeriodEnd, BillingPeriod,
                 ProviderName,
@@ -106,5 +176,7 @@ BEGIN
 
     IF @SourceBlobPath IS NOT NULL
         DELETE FROM cost.Focus_Staging WHERE SourceBlobPath = @SourceBlobPath;
+
+    DROP TABLE #src;
 END
 ');

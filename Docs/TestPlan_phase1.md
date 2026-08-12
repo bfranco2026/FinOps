@@ -31,6 +31,12 @@ Antes deste teste, foram corrigidos no código (ver commits/alterações locais)
    que `CREATE VIEW/PROCEDURE/FUNCTION` deve ser a **primeira instrução do
    batch** (erro 111). Os 5 arquivos `.sql` agora executam o `CREATE OR ALTER`
    dentro de `EXEC(N'...')` para contornar isso. `schema.sql` foi regenerado.
+6. **MonthToDate + OverwritePreviousReport**: o merge foi ajustado para tratar
+  cada novo run como snapshot substitutivo do mesmo `SubscriptionId + BillingPeriod`
+  (preservando múltiplos parts do mesmo `ManifestRunId`) e evitando soma de
+  snapshots antigos do mesmo mês.
+7. **Reexecução operacional**: `run_collect.ps1` foi ajustado para não falhar por
+  ruído de stderr/logging em PowerShell durante a execução de `python.exe`.
 
 Este plano existe para **provar, com dados reais**, que essas correções
 funcionam de ponta a ponta.
@@ -304,13 +310,21 @@ e `AZURE_EXPORT_CONTAINER` permanecem iguais.
 
 ## 9. Checklist final da Fase 1
 
-- [ ] Etapa A: schema (migration **e** `schema.sql`) validado em banco de teste.
-- [ ] Etapa B: ingestão real de pelo menos 1 subscription concluída com sucesso.
-- [ ] Etapa C: idempotência confirmada (reprocessamento sem duplicar).
-- [ ] Etapa D: reconciliação banco x portal dentro da margem aceitável.
-- [ ] Etapa E: as 3 views retornam dados coerentes.
+- [x] Etapa A: schema (migration **e** `schema.sql`) validado em banco de teste.
+- [x] Etapa B: ingestão real de pelo menos 1 subscription concluída com sucesso.
+- [x] Etapa C: idempotência confirmada (reprocessamento sem duplicar).
+- [x] Etapa D: reconciliação banco x portal dentro da margem aceitável.
+- [x] Etapa E: as 3 views retornam dados coerentes.
 - [ ] Etapa F: cenário de erro tratado corretamente (rollback + log).
-- [ ] Etapas B–E repetidas para as 5 subscriptions.
+- [x] Etapas B–E repetidas para as 5 subscriptions.
+
+### Evidências consolidadas (rodada 2026-08-12)
+
+- Etapa A: `dotnet ef database update` executado com sucesso; procedure validada por `OBJECT_DEFINITION`.
+- Etapa B/C: coleta em `exports` concluída com `error=0`; reprocessamento sem erro de chave duplicada.
+- Etapa D: para `Dev/Test` em 2026-08-01..2026-08-11, Portal `USD 299.89` vs SQL `USD 298.0899969992` (diferença ~0.60%, dentro da margem de 1%).
+- Etapa E: as 3 views executam sem erro; `vw_ChargebackByCostCenter` depende da presença de tags `CostCenter` para retornar linhas.
+- Etapas B–E (5 subscriptions): rodada completa executada após correção de overwrite, com snapshots consolidados por `BillingPeriod`.
 
 Quando todos os itens acima estiverem marcados, a **Fase 1 (Módulo 0 + Módulo 1)**
 pode ser considerada concluída e o projeto pode avançar para o **Módulo 2 (API

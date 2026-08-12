@@ -30,8 +30,10 @@ AzureFinOps.Data/
 │     ├─ vw_CostByApplication.sql
 │     └─ vw_ChargebackByCostCenter.sql
 └─ Migrations/
-   ├─ SqlResource.cs              # lê os .sql embarcados
-   └─ 20260807000000_InitialCreate.cs
+  ├─ SqlResource.cs              # lê os .sql embarcados
+  ├─ 20260807194617_InitialCreate.cs
+  ├─ 20260812103000_OverwriteMonthToDateSnapshots.cs
+  └─ 20260812111500_FixOverwriteMergeScope.cs
 ```
 
 ## Princípios aplicados
@@ -43,6 +45,9 @@ AzureFinOps.Data/
   atualização em migrations futuras apenas editando o `.sql`.
 - **Idempotência** garantida por `RowHash` (índice único filtrado) e por
   `IngestionLog` (blob já processado).
+- **Reconciliação MonthToDate correta**: para exports com
+  `OverwritePreviousReport`, cada novo run substitui snapshots anteriores do
+  mesmo `SubscriptionId + BillingPeriod` (sem quebrar manifest particionado).
 
 ## Como usar (ambiente já em uso — EF migrations)
 
@@ -86,3 +91,16 @@ dotnet ef migrations script --idempotent --output ./focus_schema_sqlserver.sql
   mantendo tudo isolado.
 - A migration incluída (`InitialCreate`) tem a parte de tabelas **escrita à mão**
   apenas para leitura/validação; o comportamento é idêntico ao que o EF geraria.
+
+## Nota importante sobre o merge (MonthToDate)
+
+Os exports FOCUS usados neste projeto são `MonthToDate` e publicam snapshots
+substitutivos (`dataOverwriteBehavior=OverwritePreviousReport`).
+
+Por isso, o `cost.usp_MergeStagingToFact` aplica a regra:
+1. identificar o escopo `SubscriptionId + BillingPeriod` presente no lote;
+2. remover linhas de runs anteriores desse mesmo escopo;
+3. preservar linhas do `ManifestRunId` atual (importante para exports com mais de um part);
+4. inserir o snapshot corrente (dedupe interno por `RowHash`).
+
+Essa regra evita dupla contagem em reconciliação com o Azure Portal.

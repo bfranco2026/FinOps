@@ -11,6 +11,15 @@ py -3.10 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+Opcional (somente para uso manual de `python`/`pip` sem caminho completo):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Observacao: o `run_collect.ps1` ja usa `.venv\Scripts\python.exe` diretamente,
+entao nao precisa ativar a virtualenv para executar o coletor.
+
 Criar `.env` com os dados do ambiente de teste.
 
 ## 2. Teste 1 - Execucao baseline
@@ -149,6 +158,22 @@ FROM cost.CostFact
 ORDER BY CostFactId DESC;
 ```
 
+```sql
+-- Validar regra de overwrite (evitar soma de snapshots antigos do mesmo mes)
+SELECT
+    SourceBlobPath,
+    COUNT(*) AS RowsCount,
+    SUM(BilledCost) AS TotalBilledCost
+FROM cost.CostFact
+WHERE BillingPeriod = '202608'
+GROUP BY SourceBlobPath
+ORDER BY SourceBlobPath;
+```
+
+Criterio de aprovacao (overwrite):
+1. Um blob ativo por subscription no mes (exceto export particionado).
+2. Nao manter blob antigo + blob novo do mesmo mes para a mesma subscription.
+
 ## 9. Matriz curta de aprovacao
 
 1. Baseline: sucesso.
@@ -157,3 +182,4 @@ ORDER BY CostFactId DESC;
 4. Falha Azure: erro claro.
 5. Falha SQL: erro claro.
 6. Logs: normal e verbose validados.
+7. Overwrite MonthToDate: validado sem dupla contagem.
