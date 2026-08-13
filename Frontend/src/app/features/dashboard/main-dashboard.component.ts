@@ -36,7 +36,6 @@ import {
 })
 export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   readonly Math = Math;
-  readonly brandLogoPath = '/swm-logo.png';
   readonly forecastCacheTtlHours = 12;
 
   private annualLineChartRef?: ElementRef<HTMLDivElement>;

@@ -2,6 +2,32 @@
 	display: block;
 }
 
+.brand-lockup {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+}
+
+.brand-mark {
+	height: 3rem;
+	width: 3rem;
+	flex-shrink: 0;
+	border-radius: 0.9rem;
+	border: 1px solid var(--color-border);
+	background: linear-gradient(
+		160deg,
+		color-mix(in srgb, var(--color-panel) 92%, white 8%) 0%,
+		color-mix(in srgb, var(--color-surface-alt) 80%, var(--color-panel)) 100%
+	);
+	padding: 0.35rem;
+	box-shadow: var(--shadow-soft);
+	object-fit: contain;
+}
+
+.brand-copy {
+	line-height: 1.2;
+}
+
 .skip-link {
 	position: absolute;
 	left: 1rem;
@@ -19,17 +45,35 @@
 }
 
 .theme-toggle {
-	min-height: 2.5rem;
-	border-radius: 0.75rem;
-	border: 1px solid var(--color-border);
-	background: var(--color-surface-alt);
+	min-height: 2.6rem;
+	border-radius: 999px;
+	border: 1px solid color-mix(in srgb, var(--color-primary) 22%, var(--color-border));
+	background: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-surface-alt) 92%, var(--color-panel)) 0%,
+		var(--color-panel) 100%
+	);
 	color: var(--color-text-primary);
-	padding: 0.4rem 0.8rem;
-	font-size: 0.875rem;
+	padding: 0.45rem 1rem;
+	font-size: 0.84rem;
 	font-weight: 600;
+	transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.theme-toggle:hover {
+	transform: translateY(-1px);
+	border-color: color-mix(in srgb, var(--color-primary) 44%, var(--color-border));
+	box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 
 .theme-toggle:focus-visible {
 	outline: 3px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
 	outline-offset: 1px;
+}
+
+@media (min-width: 768px) {
+	.brand-mark {
+		height: 3.3rem;
+		width: 3.3rem;
+	}
 }

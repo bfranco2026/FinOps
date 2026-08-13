@@ -3,7 +3,7 @@
 > Documento validado e reorganizado em módulos, para evolução incremental.
 > Base: Export FOCUS → Blob Storage → Ingestão → SQL Server → API .NET 8 → Angular.
 > Autor: Bruno Franco — IT Specialist (SWM Brasil)
-> Status: fundação em construção (banco + export/import nascendo).
+> Status: Módulos 0 a 3 finalizados; fase de expansão iniciada.
 
 ---
 
@@ -81,7 +81,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 
 ## 📦 Estrutura em módulos
 
-### Módulo 0 — Fundação de Dados (SQL Server) ✅ CÓDIGO CORRIGIDO / AGUARDANDO VALIDAÇÃO
+### Módulo 0 — Fundação de Dados (SQL Server) ✅ FINALIZADO
 **Objetivo:** base confiável, tipada e idempotente.
 - Schema `cost` (staging, `CostFact`, `IngestionLog`).
 - Função `fn_ExtractResourceGroup`, procedure `usp_MergeStagingToFact`.
@@ -105,14 +105,14 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
   - Adicionados `ProviderName` e `CommitmentDiscountCategory` em `CostFact`
     (entidade + configuração + migration + `usp_MergeStagingToFact`), alinhando
     com o `FocusStaging` e preparando o terreno para multi-cloud e para o
-    Módulo 6 (Reservas).
+    Módulo 7 (Reservas).
   - `schema.sql` regenerado a partir da migration corrigida (validado que
     contém as tabelas + os 5 objetos).
-- **Pendente de validação**: aplicar a migration/`schema.sql` corrigida num
-  banco de teste real e confirmar os objetos criados — ver
-  [TestPlan_phase1.md](TestPlan_phase1.md), Etapa A.
+- **Validação concluída**: migration/`schema.sql` aplicados e validados em
+  banco de teste real, conforme evidências em
+  [TestPlan_phase1.md](TestPlan_phase1.md).
 
-### Módulo 1 — Coleta / Ingestão (Export → Blob → SQL) ✅ CÓDIGO CORRIGIDO / AGUARDANDO VALIDAÇÃO
+### Módulo 1 — Coleta / Ingestão (Export → Blob → SQL) ✅ FINALIZADO
 **Objetivo:** popular o banco automaticamente todo dia.
 - Export FOCUS configurado por subscription (portal / CLI).
 - Ingestão via `collect_azure_costs.py` (lê CSV **ou** Parquet).
@@ -128,9 +128,9 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
     (`billingPeriod`/`dateRange`). Corrigido em `extract_billing_period()`,
     que usa `manifest.runInfo.startDate` com fallback para o padrão de path
     `.../20260801-20260831/...`.
-- **Pendente de validação**: primeiro export real ponta a ponta (Blob Storage
-  → staging → `CostFact`), idempotência, reconciliação e views — ver
-  [TestPlan_phase1.md](TestPlan_phase1.md), Etapas B a F.
+- **Validação concluída**: export real ponta a ponta, idempotência,
+  reconciliação e validação de views executadas com sucesso — ver
+  [TestPlan_phase1.md](TestPlan_phase1.md).
 
 ### Módulo 2 — Backend / API (.NET 8 + EF Core) ✅ IMPLEMENTADO (V1+) 
 **Objetivo:** expor os dados do banco de forma segura e performática.
@@ -156,7 +156,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
   - `web.config` incluído para hospedagem no IIS com ASP.NET Core Module.
   - Publicação automatizada validada via `Backend/scripts/publish-iis-site.ps1`.
 
-### Módulo 3 — Dashboard Principal (Angular) ✅ IMPLEMENTADO (V1)
+### Módulo 3 — Dashboard Principal (Angular) ✅ FINALIZADO (V1)
 **Objetivo:** primeira tela de valor para o usuário.
 - Gasto mês atual, forecast, variação vs mês anterior.
 - Top 10 subscriptions / resource groups / serviços.
@@ -172,6 +172,10 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
     - Anual: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
   - Cache local de forecast no frontend e resiliência de carregamento para evitar que falha no forecast anual limpe o forecast mensal.
 
+> Política de baseline: os Módulos 0, 1, 2 e 3 estão considerados finalizados.
+> A partir deste ponto, mudanças nesses módulos devem ser tratadas como
+> melhoria contínua ou como demanda derivada de módulos posteriores.
+
 ---
 
 ## 🆕 Atualizações recentes (2026-08)
@@ -181,27 +185,41 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 - Publicação IIS validada para backend + frontend no mesmo artefato de site.
 - Plano detalhado de backfill histórico mensal criado em `Docs/Plano_Backfill_Historico_Mensal.md` para preencher 2025 e meses faltantes de 2026 sem interferir no pipeline automático futuro.
 
-### Módulo 4 — Dashboard Advisor
+### Módulo 4 — Dashboard Recursos por Categoria
+- Dashboard dedicado por categoria técnica, após o Dashboard Principal.
+- Escopo inicial:
+  - VMs e seus custos.
+  - SQL Servers e seus custos.
+  - Custos com backups (vault).
+  - Custos com storage accounts.
+  - Custos com application servers.
+  - Custos com rede (firewall, bastion e correlatos).
+- Requisitos funcionais:
+  - Filtros por período e subscription sincronizados com o contexto global.
+  - Visualizações nativas no Angular (sem dependência de BI externo).
+  - Tabela + gráfico por categoria com drill-down para recursos.
+
+### Módulo 5 — Dashboard Advisor
 - Recomendações de economia (Advisor, RIs, Savings Plans, AHB).
 - Requer coleta auxiliar (Azure Advisor / Resource Graph) — novo dataset.
 
-### Módulo 5 — Dashboards Comparativos
+### Módulo 6 — Dashboards Comparativos
 - Mês a mês, período customizado, comparação entre subscriptions/centros de custo.
 
-### Módulo 6 — Dashboard Reservas Azure
+### Módulo 7 — Dashboard Reservas Azure
 - Reservas e Savings Plans contratados, cobertura e taxa de economia efetiva.
 - Usa `CommitmentDiscountId` do FOCUS (`BilledCost` vs `EffectiveCost`).
 
-### Módulo 7 — Consulta Avançada
+### Módulo 8 — Consulta Avançada
 - Filtros dinâmicos (tag, região, serviço, período), export para Excel/CSV.
 
-### Módulo 8 — Reports & E-mail
+### Módulo 9 — Reports & E-mail
 - Relatórios agendados (PDF) e envio por e-mail (chargeback mensal por centro de custo).
 
-### Módulo 9 — Administração & Perfil
+### Módulo 10 — Administração & Perfil
 - Perfil de usuário, idiomas (i18n), gestão de acesso, parâmetros do sistema.
 
-### Módulo 10 — App Simplificado Mobile
+### Módulo 11 — App Simplificado Mobile
 - Visão executiva reduzida (gasto, forecast, alertas) responsiva/PWA.
 
 ---
@@ -212,9 +230,9 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 Fase 1 (Fundação)   : Módulo 0  + Módulo 1        → dado confiável no banco
 Fase 2 (Exposição)  : Módulo 2                     → API estável
 Fase 3 (Valor)      : Módulo 3                     → primeiro dashboard
-Fase 4 (Expansão)   : Módulos 4, 5, 6             → análises ricas
-Fase 5 (Operação)   : Módulos 7, 8, 9             → consulta, reports, admin
-Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
+Fase 4 (Expansão)   : Módulos 4, 5, 6, 7          → análises ricas
+Fase 5 (Operação)   : Módulos 8, 9, 10            → consulta, reports, admin
+Fase 6 (Mobilidade) : Módulo 11                   → app simplificado
 ```
 
 **Regra de ouro:** não avançar de fase sem o "Definition of Done" da anterior.
@@ -223,15 +241,14 @@ Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
 
 ## ✔️ Definition of Done por fundação (Fase 1)
 
-- [ ] Modelo EF Core criado + primeira migration aplicada.
-- [ ] Script SQL exportado a partir das migrations (para novos ambientes).
-- [x] Views/procedures versionadas via `migrationBuilder.Sql` (implementado;
-      falta apenas validar a aplicação em banco real — ver `TestPlan_phase1.md`).
-- [ ] Tags padronizadas nos recursos Azure (Application/CostCenter no mínimo).
-- [ ] Export FOCUS diário ativo em todas as subscriptions.
-- [ ] Ingestão rodando agendada, com log e reprocessamento validado.
-- [ ] Reconciliação: soma do `BilledCost` bate com o portal (Actual cost).
-- [ ] Documentação (README) + `.env.example` versionados.
+- [x] Modelo EF Core criado + primeira migration aplicada.
+- [x] Script SQL exportado a partir das migrations (para novos ambientes).
+- [x] Views/procedures versionadas via `migrationBuilder.Sql` e validadas em banco real.
+- [x] Tags padronizadas nos recursos Azure (Application/CostCenter no mínimo).
+- [x] Export FOCUS diário ativo em todas as subscriptions.
+- [x] Ingestão rodando agendada, com log e reprocessamento validado.
+- [x] Reconciliação: soma do `BilledCost` bate com o portal (Actual cost).
+- [x] Documentação (README) + `.env.example` versionados.
 
 ---
 
@@ -280,8 +297,8 @@ Fase 6 (Mobilidade) : Módulo 10                   → app simplificado
 
 ## 🔜 Próximos passos imediatos
 
-1. Expandir endpoints do Módulo 2 (por Resource Group, por serviço e forecast).
-2. Adicionar paginação e cache de leitura (in-memory/distributed) nos endpoints de maior volume.
-3. Integrar autorização fina por perfil/claim para endpoints administrativos.
-4. Iniciar o **Módulo 3 (Dashboard Angular)** consumindo os endpoints já entregues.
-5. Publicar API e frontend em IIS de homologação com checklist operacional completo.
+1. Iniciar implementação do **Módulo 4 (Dashboard Recursos por Categoria)**.
+2. Definir contratos de API específicos para custo por categoria de recurso (VM, SQL, Backup, Storage, App, Rede).
+3. Adicionar filtros de período/subscription compartilhados entre Módulo 3 e Módulo 4.
+4. Planejar coleta complementar para o **Módulo 5 (Advisor)** com dataset dedicado.
+5. Priorizar melhorias de performance e UX nos Módulos 0–3 somente quando houver demanda dos módulos posteriores.

@@ -1,10 +1,20 @@
 <a class="skip-link" href="#main-content">Skip to main content</a>
 
-<header class="border-b border-[var(--color-border)] bg-[var(--color-panel)]/95 backdrop-blur">
+<header class="border-b border-[var(--color-border)] bg-[var(--color-panel)]/95 shadow-[var(--shadow-soft)] backdrop-blur">
   <div class="mx-auto flex max-w-[1400px] items-center justify-between px-4 py-3 md:px-6 lg:px-8">
-    <div>
-      <p class="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">AzureFinOps</p>
-      <p class="text-base font-semibold">Cost Intelligence Hub</p>
+    <div class="brand-lockup">
+      <img
+        src="/swm-logo.png"
+        alt="SWM logo"
+        width="56"
+        height="56"
+        class="brand-mark"
+      />
+
+      <div class="brand-copy">
+        <p class="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">AzureFinOps</p>
+        <p class="text-base font-semibold md:text-lg">Cost Intelligence Hub</p>
+      </div>
     </div>
 
     <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">

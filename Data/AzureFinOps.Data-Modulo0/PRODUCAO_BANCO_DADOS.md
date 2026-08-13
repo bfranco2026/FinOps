@@ -6,6 +6,9 @@ Este guia cobre somente publicacao e operacao de banco SQL Server para o projeto
 
 Garantir deploy seguro e reproduzivel do schema `cost` (tabelas, funcao, procedure, views) em producao.
 
+Esta rodada inclui a view `cost.vw_ResourceCategoryCost`, usada pelo backend para
+classificacao de categorias, subcategorias e natureza de custo do Módulo 4.
+
 ## 2. Estrategia oficial de deploy
 
 Use uma unica estrategia por ambiente:
@@ -45,6 +48,7 @@ Opcao recomendada por change window controlada:
 2. Revisar diff de objetos criticos:
    - `cost.usp_MergeStagingToFact`
    - views `cost.vw_*`
+   - classificacao da view `cost.vw_ResourceCategoryCost`
 3. Executar em janela de manutencao.
 
 Alternativa CI/CD EF:
@@ -78,7 +82,35 @@ Conferir presenca de:
 3. `@CurrentManifestRunId`
 4. `INTO #src`
 
-### 6.3 Regra MonthToDate overwrite ativa
+### 6.3 View de classificacao para dashboard por categoria
+
+```sql
+SELECT TOP 50
+   CategoryCode,
+   CategoryLabel,
+   SubcategoryCode,
+   SubcategoryLabel,
+   CostNatureCode,
+   CostNatureLabel,
+   ResourceType,
+   ServiceCategory,
+   ServiceName,
+   ChargeDescription,
+   BilledCost
+FROM cost.vw_ResourceCategoryCost
+ORDER BY CostFactId DESC;
+```
+
+Validar especialmente:
+1. `microsoft.web/sites/slots` classificado como `Application`.
+2. `microsoft.network/bastionhosts` classificado como `Network` / `Bastion`.
+3. `microsoft.network/frontdoors` classificado como `Network` / `FrontDoor`.
+4. `microsoft.network/privateendpoints` classificado como `Network` / `PrivateEndpoint`.
+5. `microsoft.network/publicipaddresses` classificado como `Network` / `PublicIpAddress`.
+6. `microsoft.network/privatednszones` classificado como `Network` / `PrivateDnsZone`.
+7. itens de backup e storage com `CostNatureCode` coerente.
+
+### 6.4 Regra MonthToDate overwrite ativa
 
 Para export FOCUS com `OverwritePreviousReport`, a procedure deve sobrescrever
 somente o mesmo escopo logico (`SubscriptionId + BillingPeriod`) e manter
@@ -88,7 +120,7 @@ Validacao sugerida (ambiente de homologacao):
 1. reprocessar um run mais novo do mesmo mes;
 2. confirmar que nao ha dupla contagem por snapshots antigos na `cost.CostFact`.
 
-### 6.4 Integridade basica de constraints/index
+### 6.5 Integridade basica de constraints/index
 
 ```sql
 SELECT name, is_unique, type_desc
@@ -103,9 +135,13 @@ Esperado incluir `UX_CostFact_RowHash` como unico.
 
 1. `20260812103000_OverwriteMonthToDateSnapshots`
 2. `20260812111500_FixOverwriteMergeScope`
+3. `20260813160000_AddResourceCategoryCostView`
 
 Ambas reaplicam `cost.usp_MergeStagingToFact` com a logica de sobrescrita por
 snapshot mensal e correcoes de escopo para SQL Server.
+
+A migration `20260813160000_AddResourceCategoryCostView` adiciona a camada de
+classificacao reutilizavel para consultas category-first no backend.
 
 ## 7. Checklist operacional de seguranca
 

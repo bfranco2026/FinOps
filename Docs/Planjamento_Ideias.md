@@ -52,6 +52,14 @@ A arquitetura ideal para um app funcional e atrativo seria:
 	- Mostrar alertas , desvios de custo
 	- Sumário das Reservas
 
+## Dashboard Recursos - por categoria
+   - VMS e seus custos
+   - SQL Servers e seus custos
+   - Custos com backups (vault)
+   - Custos com storage accounts
+   - Custos com APP Servers / Applicatiosn
+   - Cusco com rede (firewall/bastion ...) 
+ 
 ## Dashboard Advisor 
 	- Recomendações de custos de forma mais clara, explicando exatamente qual recurso deve ser verificado
 

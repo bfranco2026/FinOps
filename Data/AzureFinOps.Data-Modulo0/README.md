@@ -28,12 +28,14 @@ AzureFinOps.Data/
 │  └─ Views/
 │     ├─ vw_DailyBySubscription.sql
 │     ├─ vw_CostByApplication.sql
-│     └─ vw_ChargebackByCostCenter.sql
+│     ├─ vw_ChargebackByCostCenter.sql
+│     └─ vw_ResourceCategoryCost.sql
 └─ Migrations/
   ├─ SqlResource.cs              # lê os .sql embarcados
   ├─ 20260807194617_InitialCreate.cs
   ├─ 20260812103000_OverwriteMonthToDateSnapshots.cs
-  └─ 20260812111500_FixOverwriteMergeScope.cs
+  ├─ 20260812111500_FixOverwriteMergeScope.cs
+  └─ 20260813160000_AddResourceCategoryCostView.cs
 ```
 
 ## Princípios aplicados
@@ -48,6 +50,58 @@ AzureFinOps.Data/
 - **Reconciliação MonthToDate correta**: para exports com
   `OverwritePreviousReport`, cada novo run substitui snapshots anteriores do
   mesmo `SubscriptionId + BillingPeriod` (sem quebrar manifest particionado).
+- **Classificação reutilizável para dashboards**: a view
+  `cost.vw_ResourceCategoryCost` centraliza a taxonomia de categoria,
+  subcategoria e natureza de custo para consumo consistente do backend.
+
+## Classificação para o Módulo 4
+
+A view `cost.vw_ResourceCategoryCost` foi criada para evitar duplicação de
+regras de negócio entre SQL, API e frontend.
+
+Ela enriquece cada linha da `cost.CostFact` com:
+
+- `CategoryCode` / `CategoryLabel`
+- `SubcategoryCode` / `SubcategoryLabel`
+- `CostNatureCode` / `CostNatureLabel`
+
+### Categorias principais atualmente mapeadas
+
+- `VirtualMachine`
+- `SqlServer`
+- `Backup`
+- `Storage`
+- `Application`
+- `Network`
+- `Other`
+
+### Exemplos de subcategorias cobertas
+
+- `DeploymentSlot`
+- `AppServicePlan`
+- `Bastion`
+- `FrontDoor`
+- `FrontDoorWafPolicy`
+- `NetworkWatcher`
+- `PrivateEndpoint`
+- `PublicIpAddress`
+- `PrivateDnsZone`
+- `StorageAccount`
+- `ManagedDisk`
+- `RecoveryServicesVault`
+
+### Natureza de custo atualmente mapeada
+
+- `Compute`
+- `License`
+- `Storage`
+- `Network`
+- `Backup`
+- `Other`
+
+As regras usam `ResourceType` como critério principal e `ServiceCategory`,
+`ServiceName` e `ChargeDescription` como fallback controlado para lidar com
+casos ambíguos do Azure Cost Management.
 
 ## Como usar (ambiente já em uso — EF migrations)
 
@@ -87,6 +141,9 @@ dotnet ef migrations script --idempotent --output ./focus_schema_sqlserver.sql
 - Para **alterar uma view/procedure**: edite o `.sql` correspondente e crie uma
   **nova migration** que apenas chame `migrationBuilder.Sql(SqlResource.Read(...))`
   novamente (o `CREATE OR ALTER` cuida da atualização).
+- Para **ajustar classificação do Módulo 4**: altere apenas
+  `Sql/Views/vw_ResourceCategoryCost.sql` e gere uma nova migration dedicada.
+  Evite espalhar essa lógica em múltiplas procedures ou queries C#.
 - O `MigrationsHistoryTable` está no schema `cost` (`__EFMigrationsHistory`),
   mantendo tudo isolado.
 - A migration incluída (`InitialCreate`) tem a parte de tabelas **escrita à mão**

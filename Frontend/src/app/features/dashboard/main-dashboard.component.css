@@ -2,6 +2,83 @@
   display: block;
 }
 
+.subscriptions-toolbar {
+  display: grid;
+  gap: 0.45rem;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 14%, var(--color-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-panel) 97%, var(--color-surface-alt)) 0%,
+    color-mix(in srgb, var(--color-surface-alt) 92%, var(--color-panel)) 100%
+  );
+  padding: 0.7rem;
+}
+
+.subscriptions-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.subscriptions-label {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.subscriptions-count {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+.subscriptions-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+  scrollbar-width: thin;
+}
+
+.subscription-chip {
+  min-height: 2.1rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+  background: color-mix(in srgb, var(--color-surface-alt) 88%, var(--color-panel));
+  color: var(--color-text-muted);
+  padding: 0.44rem 0.95rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.subscription-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--color-primary) 13%, transparent);
+}
+
+.subscription-chip--active {
+  border-color: color-mix(in srgb, var(--color-primary) 72%, var(--color-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-primary) 88%, white 12%) 0%,
+    var(--color-primary) 100%
+  );
+  color: #ffffff;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.subscription-chip:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
+  outline-offset: 2px;
+}
+
 .input-field {
   border: 1px solid var(--color-border);
   border-radius: 0.75rem;
@@ -105,10 +182,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .subscription-chip,
   .btn-primary,
   .btn-secondary,
   .year-chip,
   .ranking-bar {
     transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .subscriptions-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
   }
 }

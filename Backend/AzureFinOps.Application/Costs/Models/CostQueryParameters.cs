@@ -5,4 +5,5 @@ public sealed record CostQueryParameters(
     DateOnly? EndDate,
     string? SubscriptionName,
     string? BillingPeriod,
-    string? ResourceType);
+    string? ResourceType,
+    string? CategoryCode);

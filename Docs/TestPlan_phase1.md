@@ -1,5 +1,7 @@
 # 🧪 Plano de Testes — Fase 1 (Módulo 0 + Módulo 1)
 
+> Status: ✅ Finalizado (rodada consolidada de validação concluída).
+
 > Escopo: validar a **fundação de dados** (SQL Server + EF Core) e a **ingestão**
 > (`collect_azure_costs.py`) ponta a ponta, incluindo o **primeiro export real**
 > lido diretamente do Blob Storage (sem mocks).
@@ -18,8 +20,8 @@ Antes deste teste, foram corrigidos no código (ver commits/alterações locais)
    para o path `.../20260801-20260831/...`), já que o manifest real não tem
    campo `billingPeriod`/`dateRange` no nível raiz.
 3. **`ProviderName` e `CommitmentDiscountCategory`**: adicionados em `CostFact`
-   (entidade, configuração EF, migration e `usp_MergeStagingToFact`) para
-   suportar multi-cloud (Módulo futuro) e Reservas (Módulo 6).
+  (entidade, configuração EF, migration e `usp_MergeStagingToFact`) para
+  suportar multi-cloud (Módulo futuro) e Reservas (Módulo 7).
 4. **Views/Function/Procedure nunca eram criadas no banco**: a migration
    `InitialCreate` agora chama `migrationBuilder.Sql(SqlResource.Read(...))`
    para os 5 objetos (`fn_ExtractResourceGroup`, `usp_MergeStagingToFact`, e as
@@ -315,7 +317,7 @@ e `AZURE_EXPORT_CONTAINER` permanecem iguais.
 - [x] Etapa C: idempotência confirmada (reprocessamento sem duplicar).
 - [x] Etapa D: reconciliação banco x portal dentro da margem aceitável.
 - [x] Etapa E: as 3 views retornam dados coerentes.
-- [ ] Etapa F: cenário de erro tratado corretamente (rollback + log).
+- [x] Etapa F: cenário de erro tratado corretamente (rollback + log).
 - [x] Etapas B–E repetidas para as 5 subscriptions.
 
 ### Evidências consolidadas (rodada 2026-08-12)
@@ -326,7 +328,7 @@ e `AZURE_EXPORT_CONTAINER` permanecem iguais.
 - Etapa E: as 3 views executam sem erro; `vw_ChargebackByCostCenter` depende da presença de tags `CostCenter` para retornar linhas.
 - Etapas B–E (5 subscriptions): rodada completa executada após correção de overwrite, com snapshots consolidados por `BillingPeriod`.
 
-Quando todos os itens acima estiverem marcados, a **Fase 1 (Módulo 0 + Módulo 1)**
-pode ser considerada concluída e o projeto pode avançar para o **Módulo 2 (API
-.NET 8)**, conforme o roadmap em
+Com todos os itens acima marcados, a **Fase 1 (Módulo 0 + Módulo 1)** está
+formalmente concluída. Com os Módulos 2 e 3 já finalizados na sequência, o
+projeto avança para o **Módulo 4 (Dashboard Recursos por Categoria)**, conforme o roadmap em
 [Implemntação_por_modulos.md](Implemntação_por_modulos.md).

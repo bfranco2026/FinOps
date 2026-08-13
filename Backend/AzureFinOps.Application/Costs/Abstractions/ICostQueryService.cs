@@ -34,6 +34,18 @@ public interface ICostQueryService
         int take = 10,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<ResourceCategoryCostDto>> GetByResourceCategoryAsync(
+        CostQueryParameters query,
+        int take = 10,
+        CancellationToken cancellationToken = default);
+
+    Task<CategorizedResourcePageDto> GetResourcesByCategoryAsync(
+        string categoryCode,
+        CostQueryParameters query,
+        int skip = 0,
+        int take = 25,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SubscriptionForecastCostDto>> GetAzureForecastBySubscriptionAsync(
         string billingPeriod,
         CancellationToken cancellationToken = default);

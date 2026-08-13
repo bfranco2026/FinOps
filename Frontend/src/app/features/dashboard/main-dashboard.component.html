@@ -1,50 +1,43 @@
 <main id="main-content" class="min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
   <section class="mx-auto max-w-[1400px] p-4 md:p-6 lg:p-8">
-    <header class="mb-6 flex flex-col gap-3">
-      <div class="flex items-center gap-3">
-        <img
-          [src]="brandLogoPath"
-          alt="SWM"
-          width="44"
-          height="44"
-          class="brand-logo h-11 w-11 rounded-lg border border-[var(--color-border)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-soft)]"
-        />
-        <div>
-          <h1 class="text-xl font-bold tracking-[0.08em] md:text-2xl">DASHBOARD / MAIN COST</h1>
-        </div>
+    <header class="mb-6 flex flex-col gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-[0.08em] md:text-2xl">DASHBOARD / MAIN COST</h1>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">Enterprise cloud cost visibility and trend analysis</p>
       </div>
 
       @if (!loading()) {
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Subscription filter">
-          <span class="mr-1 text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Subscriptions</span>
-          <button
-            type="button"
-            class="rounded-md border px-2 py-1 text-[11px] leading-none transition-colors"
-            [class.border-[var(--color-primary)]]="selectedSubscriptions() === null"
-            [class.text-[var(--color-primary)]]="selectedSubscriptions() === null"
-            [class.border-[var(--color-border)]]="selectedSubscriptions() !== null"
-            [class.text-[var(--color-text-muted)]]="selectedSubscriptions() !== null"
-            (click)="showAllSubscriptions()"
-            aria-label="Show all subscriptions"
-          >
-            All
-          </button>
+        <div class="subscriptions-toolbar" role="group" aria-label="Subscription filter">
+          <div class="subscriptions-meta">
+            <span class="subscriptions-label">Subscriptions</span>
+            <span class="subscriptions-count">{{ selectedSubscriptions() === null ? subscriptionFilterOptions().length : selectedSubscriptions()!.length }} selected</span>
+          </div>
 
-          @for (subscription of subscriptionFilterOptions(); track subscription) {
+          <div class="subscriptions-list">
             <button
               type="button"
-              class="rounded-md border px-2 py-1 text-[11px] leading-none transition-colors"
-              [class.border-[var(--color-primary)]]="isSubscriptionVisible(subscription)"
-              [class.text-[var(--color-primary)]]="isSubscriptionVisible(subscription)"
-              [class.border-[var(--color-border)]]="!isSubscriptionVisible(subscription)"
-              [class.text-[var(--color-text-muted)]]="!isSubscriptionVisible(subscription)"
-              (click)="toggleSubscriptionVisibility(subscription)"
-              [attr.aria-pressed]="isSubscriptionVisible(subscription)"
-              [attr.aria-label]="'Toggle subscription ' + subscription"
+              class="subscription-chip"
+              [class.subscription-chip--active]="selectedSubscriptions() === null"
+              (click)="showAllSubscriptions()"
+              [attr.aria-pressed]="selectedSubscriptions() === null"
+              aria-label="Show all subscriptions"
             >
-              {{ subscription }}
+              All
             </button>
-          }
+
+            @for (subscription of subscriptionFilterOptions(); track subscription) {
+              <button
+                type="button"
+                class="subscription-chip"
+                [class.subscription-chip--active]="isSubscriptionVisible(subscription)"
+                (click)="toggleSubscriptionVisibility(subscription)"
+                [attr.aria-pressed]="isSubscriptionVisible(subscription)"
+                [attr.aria-label]="'Toggle subscription ' + subscription"
+              >
+                {{ subscription }}
+              </button>
+            }
+          </div>
         </div>
       }
     </header>

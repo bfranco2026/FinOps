@@ -419,12 +419,13 @@ public class CostQueryService : ICostQueryService
                 DATEFROMPARTS(YEAR(ChargePeriodStart), MONTH(ChargePeriodStart), 1) AS MonthStart,
                 SUM(ISNULL(BilledCost, 0)) AS BilledCost,
                 SUM(ISNULL(EffectiveCost, 0)) AS EffectiveCost
-            FROM cost.CostFact
+                        FROM cost.vw_ResourceCategoryCost
             WHERE (@StartDate IS NULL OR ChargePeriodStart >= @StartDate)
               AND (@EndDate IS NULL OR ChargePeriodStart <= @EndDate)
               AND (@SubscriptionName IS NULL OR SubscriptionName = @SubscriptionName)
               AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
               AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
+                            AND (@CategoryCode IS NULL OR CategoryCode = @CategoryCode)
             GROUP BY DATEFROMPARTS(YEAR(ChargePeriodStart), MONTH(ChargePeriodStart), 1)
             ORDER BY MonthStart;
             """;
@@ -547,12 +548,13 @@ public class CostQueryService : ICostQueryService
                 SubscriptionName,
                 BillingCurrency,
                 SUM(ISNULL(BilledCost, 0)) AS BilledCost
-            FROM cost.CostFact
+                        FROM cost.vw_ResourceCategoryCost
             WHERE (@StartDate IS NULL OR ChargePeriodStart >= @StartDate)
               AND (@EndDate IS NULL OR ChargePeriodStart <= @EndDate)
               AND (@SubscriptionName IS NULL OR SubscriptionName = @SubscriptionName)
               AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
               AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
+                            AND (@CategoryCode IS NULL OR CategoryCode = @CategoryCode)
             GROUP BY ResourceId, ResourceName, ResourceType, SubscriptionName, BillingCurrency
             ORDER BY SUM(ISNULL(BilledCost, 0)) DESC, ResourceName;
             """;
@@ -584,12 +586,13 @@ public class CostQueryService : ICostQueryService
                 SubscriptionName,
                 BillingCurrency,
                 SUM(ISNULL(BilledCost, 0)) AS BilledCost
-            FROM cost.CostFact
+                        FROM cost.vw_ResourceCategoryCost
             WHERE (@StartDate IS NULL OR ChargePeriodStart >= @StartDate)
               AND (@EndDate IS NULL OR ChargePeriodStart <= @EndDate)
               AND (@SubscriptionName IS NULL OR SubscriptionName = @SubscriptionName)
               AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
               AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
+                            AND (@CategoryCode IS NULL OR CategoryCode = @CategoryCode)
               AND ResourceType LIKE '%virtualmachines%'
             GROUP BY ResourceId, ResourceName, ResourceGroup, SubscriptionName, BillingCurrency
             ORDER BY SUM(ISNULL(BilledCost, 0)) DESC, ResourceName;
@@ -607,6 +610,236 @@ public class CostQueryService : ICostQueryService
                 reader.IsDBNull(5) ? 0m : reader.GetDecimal(5)),
             parameters,
             cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ResourceCategoryCostDto>> GetByResourceCategoryAsync(
+        CostQueryParameters query,
+        int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            WITH FilteredCosts AS (
+                SELECT
+                    CategoryCode,
+                    CategoryLabel,
+                    BillingCurrency,
+                    ResourceId,
+                    ResourceName,
+                    BilledCost,
+                    EffectiveCost
+                FROM cost.vw_ResourceCategoryCost
+                WHERE (@StartDate IS NULL OR ChargePeriodStart >= @StartDate)
+                  AND (@EndDate IS NULL OR ChargePeriodStart <= @EndDate)
+                  AND (@SubscriptionName IS NULL OR SubscriptionName = @SubscriptionName)
+                  AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
+                  AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
+                  AND (@CategoryCode IS NULL OR CategoryCode = @CategoryCode)
+            ),
+            CategoryAgg AS (
+                SELECT TOP (@Take)
+                    CategoryCode,
+                    CategoryLabel,
+                    BillingCurrency,
+                    SUM(ISNULL(BilledCost, 0)) AS TotalBilledCost,
+                    SUM(ISNULL(EffectiveCost, 0)) AS TotalEffectiveCost,
+                    COUNT(DISTINCT COALESCE(NULLIF(ResourceId, ''), NULLIF(ResourceName, ''))) AS ResourceCount
+                FROM FilteredCosts
+                GROUP BY CategoryCode, CategoryLabel, BillingCurrency
+                ORDER BY SUM(ISNULL(BilledCost, 0)) DESC, CategoryLabel
+            ),
+            GrandTotal AS (
+                SELECT SUM(TotalBilledCost) AS GrandBilledCost
+                FROM CategoryAgg
+            )
+            SELECT
+                agg.CategoryCode,
+                agg.CategoryLabel,
+                agg.BillingCurrency,
+                agg.TotalBilledCost,
+                agg.TotalEffectiveCost,
+                agg.ResourceCount,
+                CAST(
+                    CASE
+                        WHEN ISNULL(total.GrandBilledCost, 0) = 0 THEN 0
+                        ELSE (agg.TotalBilledCost * 100.0) / total.GrandBilledCost
+                    END AS decimal(9, 2)
+                ) AS PercentOfTotal
+            FROM CategoryAgg AS agg
+            CROSS JOIN GrandTotal AS total
+            ORDER BY agg.TotalBilledCost DESC, agg.CategoryLabel;
+            """;
+
+        var parameters = CreateParametersWithTake(query, take);
+        return QueryAsync(
+            sql,
+            reader => new ResourceCategoryCostDto(
+                ReadRequiredString(reader, 0),
+                ReadRequiredString(reader, 1),
+                ReadNullableString(reader, 2),
+                reader.IsDBNull(3) ? 0m : reader.GetDecimal(3),
+                reader.IsDBNull(4) ? 0m : reader.GetDecimal(4),
+                reader.IsDBNull(5) ? 0 : reader.GetInt32(5),
+                reader.IsDBNull(6) ? 0m : reader.GetDecimal(6)),
+            parameters,
+            cancellationToken);
+    }
+
+    public async Task<CategorizedResourcePageDto> GetResourcesByCategoryAsync(
+        string categoryCode,
+        CostQueryParameters query,
+        int skip = 0,
+        int take = 25,
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            WITH FilteredCosts AS (
+                SELECT
+                    CategoryCode,
+                    CategoryLabel,
+                    SubcategoryCode,
+                    SubcategoryLabel,
+                    CostNatureCode,
+                    CostNatureLabel,
+                    BillingCurrency,
+                    ResourceGroup,
+                    ResourceId,
+                    ResourceName,
+                    ResourceType,
+                    SubscriptionName,
+                    BilledCost,
+                    EffectiveCost,
+                    COALESCE(NULLIF(ResourceId, ''), NULLIF(ResourceName, ''), CONCAT(CategoryCode, ':', CostFactId)) AS ResourceKey
+                FROM cost.vw_ResourceCategoryCost
+                WHERE (@StartDate IS NULL OR ChargePeriodStart >= @StartDate)
+                  AND (@EndDate IS NULL OR ChargePeriodStart <= @EndDate)
+                  AND (@SubscriptionName IS NULL OR SubscriptionName = @SubscriptionName)
+                  AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
+                  AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
+                  AND CategoryCode = @CategoryCode
+            ),
+            ResourceAgg AS (
+                SELECT
+                    ResourceKey,
+                    MAX(CategoryCode) AS CategoryCode,
+                    MAX(CategoryLabel) AS CategoryLabel,
+                    MAX(SubcategoryCode) AS SubcategoryCode,
+                    MAX(SubcategoryLabel) AS SubcategoryLabel,
+                    MAX(ResourceId) AS ResourceId,
+                    MAX(ResourceName) AS ResourceName,
+                    MAX(ResourceType) AS ResourceType,
+                    MAX(ResourceGroup) AS ResourceGroup,
+                    MAX(SubscriptionName) AS SubscriptionName,
+                    MAX(BillingCurrency) AS BillingCurrency,
+                    SUM(ISNULL(BilledCost, 0)) AS BilledCost,
+                    SUM(ISNULL(EffectiveCost, 0)) AS EffectiveCost
+                FROM FilteredCosts
+                GROUP BY ResourceKey
+            ),
+            ResourceAggPaged AS (
+                SELECT
+                    agg.ResourceKey,
+                    agg.CategoryCode,
+                    agg.CategoryLabel,
+                    agg.SubcategoryCode,
+                    agg.SubcategoryLabel,
+                    agg.ResourceId,
+                    agg.ResourceName,
+                    agg.ResourceType,
+                    agg.ResourceGroup,
+                    agg.SubscriptionName,
+                    agg.BillingCurrency,
+                    agg.BilledCost,
+                    agg.EffectiveCost,
+                    COUNT(*) OVER() AS TotalResources,
+                    SUM(agg.BilledCost) OVER() AS TotalBilledCost,
+                    SUM(agg.EffectiveCost) OVER() AS TotalEffectiveCost
+                FROM ResourceAgg AS agg
+            )
+            SELECT
+                paged.CategoryCode,
+                paged.CategoryLabel,
+                paged.SubcategoryCode,
+                paged.SubcategoryLabel,
+                nature.CostNatureCode,
+                nature.CostNatureLabel,
+                paged.ResourceId,
+                paged.ResourceName,
+                paged.ResourceType,
+                paged.ResourceGroup,
+                paged.SubscriptionName,
+                paged.BillingCurrency,
+                paged.BilledCost,
+                paged.EffectiveCost,
+                paged.TotalResources,
+                paged.TotalBilledCost,
+                paged.TotalEffectiveCost
+            FROM ResourceAggPaged AS paged
+            OUTER APPLY (
+                SELECT TOP (1)
+                    filtered.CostNatureCode,
+                    filtered.CostNatureLabel
+                FROM FilteredCosts AS filtered
+                WHERE filtered.ResourceKey = paged.ResourceKey
+                ORDER BY ISNULL(filtered.BilledCost, 0) DESC, filtered.CostNatureCode
+            ) AS nature
+            ORDER BY paged.BilledCost DESC, paged.ResourceName
+            OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+            """;
+
+        var normalizedQuery = query with { CategoryCode = categoryCode };
+        var parameters = CreateParametersWithPaging(normalizedQuery, skip, take);
+        var resources = await QueryAsync(
+            sql,
+            reader => new CategorizedResourceRow(
+                ReadRequiredString(reader, 0),
+                ReadRequiredString(reader, 1),
+                ReadRequiredString(reader, 2),
+                ReadRequiredString(reader, 3),
+                ReadRequiredString(reader, 4),
+                ReadRequiredString(reader, 5),
+                ReadNullableString(reader, 6),
+                ReadNullableString(reader, 7),
+                ReadNullableString(reader, 8),
+                ReadNullableString(reader, 9),
+                ReadNullableString(reader, 10),
+                ReadNullableString(reader, 11),
+                reader.IsDBNull(12) ? 0m : reader.GetDecimal(12),
+                reader.IsDBNull(13) ? 0m : reader.GetDecimal(13),
+                reader.IsDBNull(14) ? 0 : reader.GetInt32(14),
+                reader.IsDBNull(15) ? 0m : reader.GetDecimal(15),
+                reader.IsDBNull(16) ? 0m : reader.GetDecimal(16)),
+            parameters,
+            cancellationToken);
+
+        var firstRow = resources.FirstOrDefault();
+        var resourceItems = resources
+            .Select(row => new CategorizedResourceCostDto(
+                row.CategoryCode,
+                row.CategoryLabel,
+                row.SubcategoryCode,
+                row.SubcategoryLabel,
+                row.CostNatureCode,
+                row.CostNatureLabel,
+                row.ResourceId,
+                row.ResourceName,
+                row.ResourceType,
+                row.ResourceGroup,
+                row.SubscriptionName,
+                row.BillingCurrency,
+                row.BilledCost,
+                row.EffectiveCost))
+            .ToList();
+
+        return new CategorizedResourcePageDto(
+            categoryCode,
+            firstRow?.CategoryLabel ?? categoryCode,
+            firstRow?.BillingCurrency,
+            firstRow?.TotalBilledCost ?? 0m,
+            firstRow?.TotalEffectiveCost ?? 0m,
+            firstRow?.TotalResources ?? 0,
+            skip,
+            take,
+            resourceItems);
     }
 
     private async Task<IReadOnlyList<T>> QueryAsync<T>(
@@ -1189,13 +1422,22 @@ public class CostQueryService : ICostQueryService
             new DbParameterModel("@EndDate", endDate),
             new DbParameterModel("@SubscriptionName", query.SubscriptionName),
             new DbParameterModel("@BillingPeriod", query.BillingPeriod),
-            new DbParameterModel("@ResourceType", query.ResourceType)
+            new DbParameterModel("@ResourceType", query.ResourceType),
+            new DbParameterModel("@CategoryCode", query.CategoryCode)
         ];
     }
 
     private static IEnumerable<DbParameterModel> CreateParametersWithTake(CostQueryParameters query, int take)
     {
         var parameters = CreateCommonParameters(query).ToList();
+        parameters.Add(new DbParameterModel("@Take", take));
+        return parameters;
+    }
+
+    private static IEnumerable<DbParameterModel> CreateParametersWithPaging(CostQueryParameters query, int skip, int take)
+    {
+        var parameters = CreateCommonParameters(query).ToList();
+        parameters.Add(new DbParameterModel("@Skip", skip));
         parameters.Add(new DbParameterModel("@Take", take));
         return parameters;
     }
@@ -1267,11 +1509,35 @@ public class CostQueryService : ICostQueryService
         return reader.IsDBNull(index) ? null : reader.GetString(index);
     }
 
+    private static string ReadRequiredString(IDataReader reader, int index)
+    {
+        return reader.IsDBNull(index) ? string.Empty : reader.GetString(index);
+    }
+
     private sealed record TrendAggregate(DateOnly MonthStart, decimal BilledCost, decimal EffectiveCost);
 
     private sealed record SubscriptionScope(string? SubscriptionId, string SubscriptionName);
 
     private sealed record GroupedSubscriptionForecast(string? SubscriptionId, string SubscriptionName, decimal Cost, string? Currency);
+
+    private sealed record CategorizedResourceRow(
+        string CategoryCode,
+        string CategoryLabel,
+        string SubcategoryCode,
+        string SubcategoryLabel,
+        string CostNatureCode,
+        string CostNatureLabel,
+        string? ResourceId,
+        string? ResourceName,
+        string? ResourceType,
+        string? ResourceGroup,
+        string? SubscriptionName,
+        string? BillingCurrency,
+        decimal BilledCost,
+        decimal EffectiveCost,
+        int TotalResources,
+        decimal TotalBilledCost,
+        decimal TotalEffectiveCost);
 
     private sealed record DbParameterModel(string Name, object? Value);
 }

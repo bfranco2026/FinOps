@@ -36,6 +36,8 @@ Base route: /api/v1
 - GET /api/v1/costs/chargeback-by-cost-center
 - GET /api/v1/costs/top-resources
 - GET /api/v1/costs/top-vms
+- GET /api/v1/costs/by-resource-category
+- GET /api/v1/costs/resources-by-category/{categoryCode}
 
 Common query parameters:
 - startDate (yyyy-MM-dd)
@@ -43,6 +45,7 @@ Common query parameters:
 - subscriptionName
 - billingPeriod
 - resourceType
+- categoryCode
 
 ## Swagger
 

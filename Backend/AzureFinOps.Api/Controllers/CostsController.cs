@@ -193,6 +193,78 @@ public class CostsController : ControllerBase
     }
 
     /// <summary>
+    /// Returns aggregated billed and effective totals grouped by resource category.
+    /// </summary>
+    /// <param name="query">Optional filters for date range, subscription, billing period, resource type, and category.</param>
+    /// <param name="take">Maximum number of categories returned. Default is 10.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("by-resource-category")]
+    [ProducesResponseType(typeof(IReadOnlyList<ResourceCategoryCostDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<ResourceCategoryCostDto>>> GetByResourceCategoryAsync(
+        [FromQuery] CostQueryParameters query,
+        [FromQuery] int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (take <= 0 || take > 100)
+        {
+            return BadRequest("take must be between 1 and 100.");
+        }
+
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var results = await _costQueryService.GetByResourceCategoryAsync(query, take, cancellationToken);
+        return Ok(results);
+    }
+
+    /// <summary>
+    /// Returns a paginated ranked list of resources for the selected category.
+    /// </summary>
+    /// <param name="categoryCode">Business category code such as VirtualMachine, SqlServer, Backup, Storage, Application, or Network.</param>
+    /// <param name="query">Optional filters for date range, subscription, billing period, and resource type.</param>
+    /// <param name="skip">Number of rows skipped for pagination.</param>
+    /// <param name="take">Maximum number of rows returned. Default is 25.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("resources-by-category/{categoryCode}")]
+    [ProducesResponseType(typeof(CategorizedResourcePageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<CategorizedResourcePageDto>> GetResourcesByCategoryAsync(
+        [FromRoute] string categoryCode,
+        [FromQuery] CostQueryParameters query,
+        [FromQuery] int skip = 0,
+        [FromQuery] int take = 25,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(categoryCode))
+        {
+            return BadRequest("categoryCode must be provided.");
+        }
+
+        if (skip < 0)
+        {
+            return BadRequest("skip must be greater than or equal to 0.");
+        }
+
+        if (take <= 0 || take > 200)
+        {
+            return BadRequest("take must be between 1 and 200.");
+        }
+
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate > query.EndDate)
+        {
+            return BadRequest("startDate must be less than or equal to endDate.");
+        }
+
+        var result = await _costQueryService.GetResourcesByCategoryAsync(categoryCode.Trim(), query, skip, take, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Returns Azure Cost Management official forecast grouped by subscription for a billing period.
     /// </summary>
     /// <param name="billingPeriod">Billing period in YYYYMM format.</param>
