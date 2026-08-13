@@ -83,6 +83,21 @@
   background: linear-gradient(90deg, var(--color-primary) 0%, var(--color-secondary) 100%);
 }
 
+.resource-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.resource-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .year-chip:focus-visible,
 .ranking-item:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);

@@ -18,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { ECharts, EChartsCoreOption } from 'echarts';
 import { CostApiService } from '../../core/services/cost-api.service';
 import {
+  CostQueryParameters,
   DailySubscriptionCost,
   MonthlyTrendPoint,
   SubscriptionForecastCost,
@@ -35,7 +36,7 @@ import {
 })
 export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   readonly Math = Math;
-  readonly brandLogoPath = '/swm-logo.svg';
+  readonly brandLogoPath = '/swm-logo.png';
   readonly forecastCacheTtlHours = 12;
 
   private annualLineChartRef?: ElementRef<HTMLDivElement>;
@@ -74,17 +75,19 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   readonly selectedMonthKey = signal<string | null>(null);
   readonly selectedSubscriptions = signal<string[] | null>(null);
 
+  readonly effectiveSelectedMonthKey = computed(() => this.resolveEffectiveMonthKey());
+
   readonly monthlyTrend = signal<MonthlyTrendPoint[]>([]);
   readonly dailyBySubscription = signal<DailySubscriptionCost[]>([]);
   readonly topResources = signal<TopResourceCost[]>([]);
+  readonly topResourcesAnnual = signal<TopResourceCost[]>([]);
   readonly topVirtualMachines = signal<TopVirtualMachineCost[]>([]);
   readonly azureForecastBySubscription = signal<SubscriptionForecastCost[]>([]);
-  readonly azureRemainingYearForecastBySubscription = signal<SubscriptionForecastCost[]>([]);
 
   readonly nextForecast = computed(() => this.monthlyTrend().find((item) => item.isForecast)?.billedCost ?? 0);
 
   readonly selectedMonthLabel = computed(() => {
-    const monthKey = this.selectedMonthKey();
+    const monthKey = this.effectiveSelectedMonthKey();
     return monthKey ? this.toMonthLabel(monthKey) : 'n/a';
   });
 
@@ -127,8 +130,10 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     this.monthlySubscriptionTable().rows.map((row) => row.subscriptionName),
   );
 
+  readonly defaultMonthKey = computed(() => this.resolveDefaultMonthForYear(this.selectedYear()));
+
   readonly selectedMonthStats = computed(() => {
-    const monthKey = this.selectedMonthKey();
+    const monthKey = this.effectiveSelectedMonthKey();
     if (!monthKey) {
       return {
         actualBilled: 0,
@@ -178,7 +183,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     if (!year) {
       return {
         actualBilled: 0,
-        forecastYearEnd: null as number | null,
+        totalCostLastYear: 0,
         savings: 0,
         savingsPercent: 0,
         hasPreviousYear: false,
@@ -194,10 +199,6 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     const hasPreviousYear = previousYearActualBilled > 0;
     const savings = hasPreviousYear ? previousYearActualBilled - actualBilled : 0;
     const savingsPercent = hasPreviousYear ? (savings / previousYearActualBilled) * 100 : 0;
-    const forecastRemainingYear = this.resolveOfficialForecastRemainingYear();
-    const forecastYearEnd = year === new Date().getFullYear() && forecastRemainingYear !== null
-      ? actualBilled + forecastRemainingYear
-      : null;
 
     let changeLabel = 'No prior year data';
     if (hasPreviousYear) {
@@ -206,7 +207,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
 
     return {
       actualBilled,
-      forecastYearEnd,
+      totalCostLastYear: previousYearActualBilled,
       savings,
       savingsPercent,
       hasPreviousYear,
@@ -259,24 +260,79 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   );
 
   readonly monthlySubscriptionChartData = computed(() => {
-    const monthKey = this.selectedMonthKey();
+    const monthKey = this.effectiveSelectedMonthKey();
     if (!monthKey) {
-      return { subscriptions: [] as string[], billed: [] as number[] };
+      return {
+        subscriptions: [] as string[],
+        actual: [] as number[],
+        forecast: [] as Array<number | null>,
+        lastMonth: [] as number[],
+      };
     }
 
-    const totals = new Map<string, number>();
-    for (const row of this.applySubscriptionSelection(this.filteredRowsByMonth(monthKey))) {
+    const currentRows = this.applySubscriptionSelection(this.filteredRowsByMonth(monthKey));
+    const previousMonthKey = this.offsetMonthKey(monthKey, -1);
+    const previousRows = previousMonthKey
+      ? this.applySubscriptionSelection(this.filteredRowsByMonth(previousMonthKey))
+      : [];
+
+    const currentBySubscription = new Map<string, number>();
+    for (const row of currentRows) {
       const subscriptionName = (row.subscriptionName ?? 'Unknown').trim() || 'Unknown';
-      totals.set(subscriptionName, (totals.get(subscriptionName) ?? 0) + row.billedCost);
+      currentBySubscription.set(subscriptionName, (currentBySubscription.get(subscriptionName) ?? 0) + row.billedCost);
     }
 
-    const ranked = Array.from(totals.entries())
-      .sort((a, b) => b[1] - a[1])
+    const previousBySubscription = new Map<string, number>();
+    for (const row of previousRows) {
+      const subscriptionName = (row.subscriptionName ?? 'Unknown').trim() || 'Unknown';
+      previousBySubscription.set(subscriptionName, (previousBySubscription.get(subscriptionName) ?? 0) + row.billedCost);
+    }
+
+    const billingPeriod = monthKey.replace('-', '');
+    const selectedSubscriptions = this.selectedSubscriptions();
+    const selectedSet = selectedSubscriptions === null ? null : new Set(selectedSubscriptions);
+    const forecastEntries = this.azureForecastBySubscription().filter((item) => {
+      if (item.billingPeriod !== billingPeriod) {
+        return false;
+      }
+
+      return selectedSet === null ? true : selectedSet.has(item.subscriptionName);
+    });
+
+    const forecastRemainingBySubscription = new Map<string, number>();
+    for (const item of forecastEntries) {
+      forecastRemainingBySubscription.set(item.subscriptionName, (forecastRemainingBySubscription.get(item.subscriptionName) ?? 0) + item.forecastCost);
+    }
+
+    const subscriptionNames = new Set<string>([
+      ...currentBySubscription.keys(),
+      ...previousBySubscription.keys(),
+      ...forecastRemainingBySubscription.keys(),
+    ]);
+
+    const ranked = Array.from(subscriptionNames)
+      .map((name) => {
+        const actual = currentBySubscription.get(name) ?? 0;
+        const previous = previousBySubscription.get(name) ?? 0;
+        const remaining = forecastRemainingBySubscription.get(name);
+        const forecast = remaining === undefined ? null : actual + remaining;
+
+        return {
+          name,
+          actual,
+          forecast,
+          previous,
+          rankValue: Math.max(actual, previous, forecast ?? 0),
+        };
+      })
+      .sort((a, b) => b.rankValue - a.rankValue)
       .slice(0, 12);
 
     return {
-      subscriptions: ranked.map(([name]) => name),
-      billed: ranked.map(([, billed]) => billed),
+      subscriptions: ranked.map((item) => item.name),
+      actual: ranked.map((item) => item.actual),
+      forecast: ranked.map((item) => item.forecast),
+      lastMonth: ranked.map((item) => item.previous),
     };
   });
 
@@ -318,15 +374,34 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     };
   });
 
+  readonly filteredTopResources = computed(() => {
+    const selectedSubscriptions = this.selectedSubscriptions();
+    if (selectedSubscriptions === null) {
+      return this.topResources();
+    }
+
+    const selectedSet = new Set(selectedSubscriptions);
+    return this.topResources().filter((resource) => {
+      const subscriptionName = (resource.subscriptionName ?? 'Unknown').trim() || 'Unknown';
+      return selectedSet.has(subscriptionName);
+    });
+  });
+
   readonly topResourceTotal = computed(() =>
-    this.topResources().reduce((sum, resource) => sum + resource.billedCost, 0),
+    this.filteredTopResources().reduce((sum, resource) => sum + resource.billedCost, 0),
   );
 
-  readonly rankedTopResources = computed(() => {
-    const total = this.topResourceTotal();
-    const maxValue = Math.max(...this.topResources().map((item) => item.billedCost), 0);
+  readonly monthlyTopLimit = computed(() => 10);
 
-    return this.topResources().map((resource, index) => {
+  readonly rankedTopResources = computed(() => {
+    const resources = [...this.filteredTopResources()]
+      .sort((a, b) => b.billedCost - a.billedCost)
+      .slice(0, this.monthlyTopLimit());
+
+    const total = this.topResourceTotal();
+    const maxValue = Math.max(...resources.map((item) => item.billedCost), 0);
+
+    return resources.map((resource, index) => {
       const sharePercent = total > 0 ? (resource.billedCost / total) * 100 : 0;
       const widthPercent = maxValue > 0 ? Math.max(6, (resource.billedCost / maxValue) * 100) : 0;
 
@@ -337,6 +412,39 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
         widthPercent,
       };
     });
+  });
+
+  readonly filteredTopResourcesAnnual = computed(() => {
+    const selectedSubscriptions = this.selectedSubscriptions();
+    if (selectedSubscriptions === null) {
+      return this.topResourcesAnnual();
+    }
+
+    const selectedSet = new Set(selectedSubscriptions);
+    return this.topResourcesAnnual().filter((resource) => {
+      const subscriptionName = (resource.subscriptionName ?? 'Unknown').trim() || 'Unknown';
+      return selectedSet.has(subscriptionName);
+    });
+  });
+
+  readonly topResourceAnnualTotal = computed(() =>
+    this.filteredTopResourcesAnnual().reduce((sum, resource) => sum + resource.billedCost, 0),
+  );
+
+  readonly rankedTopResourcesAnnual = computed(() => {
+    const resources = [...this.filteredTopResourcesAnnual()]
+      .sort((a, b) => b.billedCost - a.billedCost)
+      .slice(0, 5);
+
+    const total = this.topResourceAnnualTotal();
+    const maxValue = Math.max(...resources.map((item) => item.billedCost), 0);
+
+    return resources.map((resource, index) => ({
+      position: index + 1,
+      resource,
+      sharePercent: total > 0 ? (resource.billedCost / total) * 100 : 0,
+      widthPercent: maxValue > 0 ? Math.max(6, (resource.billedCost / maxValue) * 100) : 0,
+    }));
   });
 
   constructor() {
@@ -375,7 +483,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   }
 
   clearDrilldown(): void {
-    this.selectedMonthKey.set(this.findLatestMonthForYear(this.selectedYear()));
+    this.selectedMonthKey.set(this.resolveDefaultMonthForYear(this.selectedYear()));
     this.loadRankingsForSelection();
   }
 
@@ -386,7 +494,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     }
 
     this.selectedYear.set(year);
-    this.selectedMonthKey.set(this.findLatestMonthForYear(year));
+    this.selectedMonthKey.set(this.resolveDefaultMonthForYear(year));
     this.selectedSubscriptions.set(null);
     this.loadRankingsForSelection();
     this.scheduleChartRender();
@@ -454,7 +562,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
 
           const preferredYear = this.resolvePreferredYear(response.dailyBySubscription, response.monthlyTrend);
           this.selectedYear.set(preferredYear);
-          this.selectedMonthKey.set(this.findLatestMonthForYear(preferredYear));
+          this.selectedMonthKey.set(this.resolveDefaultMonthForYear(preferredYear));
 
           this.loading.set(false);
           this.scheduleChartRender();
@@ -604,6 +712,8 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     const textColor = this.resolveCssVar('--color-text-muted', '#5d6788');
     const splitColor = this.resolveCssVar('--color-border', '#d7deea');
     const primaryColor = this.resolveCssVar('--color-primary', '#182090');
+    const forecastColor = '#f07a30';
+    const previousColor = '#1f7a38';
 
     const options: EChartsCoreOption = {
       animationDuration: prefersReducedMotion ? 0 : 260,
@@ -616,9 +726,15 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       grid: {
         left: 170,
         right: 24,
-        top: 10,
-        bottom: 18,
+        top: 36,
+        bottom: 32,
         containLabel: true,
+      },
+      legend: {
+        bottom: 0,
+        textStyle: {
+          color: textColor,
+        },
       },
       xAxis: {
         type: 'value',
@@ -643,13 +759,32 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       },
       series: [
         {
-          name: 'Billed cost',
+          name: 'Last month',
           type: 'bar',
-          barMaxWidth: 18,
+          barMaxWidth: 14,
+          barGap: '12%',
+          itemStyle: {
+            color: previousColor,
+          },
+          data: chartData.lastMonth,
+        },
+        {
+          name: 'Forecast',
+          type: 'bar',
+          barMaxWidth: 14,
+          itemStyle: {
+            color: forecastColor,
+          },
+          data: chartData.forecast,
+        },
+        {
+          name: 'Actual',
+          type: 'bar',
+          barMaxWidth: 14,
           itemStyle: {
             color: primaryColor,
           },
-          data: chartData.billed,
+          data: chartData.actual,
         },
       ],
     };
@@ -670,19 +805,27 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   }
 
   private loadRankingsForSelection(): void {
+    const effectiveMonthKey = this.effectiveSelectedMonthKey();
+    if (!this.selectedMonthKey() && effectiveMonthKey) {
+      this.selectedMonthKey.set(effectiveMonthKey);
+    }
+
     const query = this.buildRankingQuery();
-    const billingPeriod = this.selectedMonthKey()?.replace('-', '');
+    const annualQuery = this.buildYearRangeQuery();
+    const billingPeriod = effectiveMonthKey?.replace('-', '');
 
     forkJoin({
-      topResources: this.costApiService.getTopResources(query, 15),
-      topVirtualMachines: this.costApiService.getTopVirtualMachines(query, 10),
+      topResources: this.costApiService.getTopResources(query, 100).pipe(
+        catchError(() => of([] as TopResourceCost[])),
+      ),
+      topResourcesAnnual: this.costApiService.getTopResources(annualQuery, 100).pipe(
+        catchError(() => of([] as TopResourceCost[])),
+      ),
+      topVirtualMachines: this.costApiService.getTopVirtualMachines(query, 10).pipe(
+        catchError(() => of([] as TopVirtualMachineCost[])),
+      ),
       azureForecastBySubscription: billingPeriod
         ? this.costApiService.getAzureForecastBySubscriptionCached(billingPeriod, this.forecastCacheTtlHours).pipe(
-            catchError(() => of([] as SubscriptionForecastCost[])),
-          )
-        : of([] as SubscriptionForecastCost[]),
-      azureRemainingYearForecastBySubscription: this.selectedYear()
-        ? this.costApiService.getAzureForecastRemainingYearBySubscriptionCached(this.selectedYear()!, this.forecastCacheTtlHours).pipe(
             catchError(() => of([] as SubscriptionForecastCost[])),
           )
         : of([] as SubscriptionForecastCost[]),
@@ -691,22 +834,49 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (response) => {
           this.topResources.set(response.topResources);
+          this.topResourcesAnnual.set(response.topResourcesAnnual);
           this.topVirtualMachines.set(response.topVirtualMachines);
           this.azureForecastBySubscription.set(response.azureForecastBySubscription);
-          this.azureRemainingYearForecastBySubscription.set(response.azureRemainingYearForecastBySubscription);
         },
         error: () => {
           this.topResources.set([]);
+          this.topResourcesAnnual.set([]);
           this.topVirtualMachines.set([]);
           this.azureForecastBySubscription.set([]);
-          this.azureRemainingYearForecastBySubscription.set([]);
         },
       });
   }
 
   private buildRankingQuery(): { billingPeriod?: string } {
+    const monthKey = this.effectiveSelectedMonthKey();
     return {
-      billingPeriod: this.selectedMonthKey()?.replace('-', '') || undefined,
+      billingPeriod: monthKey?.replace('-', '') || undefined,
+    };
+  }
+
+  private resolveEffectiveMonthKey(): string | null {
+    const year = this.selectedYear();
+    if (!year) {
+      return null;
+    }
+
+    const selected = this.selectedMonthKey();
+    if (selected && selected.startsWith(`${year}-`)) {
+      return selected;
+    }
+
+    return this.resolveDefaultMonthForYear(year);
+  }
+
+  private buildYearRangeQuery(): CostQueryParameters {
+    const year = this.selectedYear();
+    if (!year) {
+      return {};
+    }
+
+    return {
+      startDate: `${year}-01-01`,
+      endDate: `${year}-12-31`,
     };
   }
 
@@ -754,43 +924,9 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     return this.toMonthKey(date);
   }
 
-  private resolveYearBilledWithForecast(year: number): number {
-    const months = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
-    return months.reduce((sum, monthKey) => {
-      const forecastBilled = this.resolveOfficialForecastBilledForMonth(monthKey);
-      if (forecastBilled !== null) {
-        return sum + forecastBilled;
-      }
-
-      const rows = this.applySubscriptionSelection(this.filteredRowsByMonth(monthKey));
-      return sum + rows.reduce((innerSum, row) => innerSum + row.billedCost, 0);
-    }, 0);
-  }
-
   private resolveOfficialForecastBilledForMonth(monthKey: string): number | null {
     const billingPeriod = monthKey.replace('-', '');
     const entries = this.azureForecastBySubscription().filter((item) => item.billingPeriod === billingPeriod);
-    if (entries.length === 0) {
-      return null;
-    }
-
-    const selectedSubscriptions = this.selectedSubscriptions();
-    if (selectedSubscriptions === null) {
-      return entries.reduce((sum, item) => sum + item.forecastCost, 0);
-    }
-
-    if (selectedSubscriptions.length === 0) {
-      return 0;
-    }
-
-    const selectedSet = new Set(selectedSubscriptions);
-    return entries
-      .filter((item) => selectedSet.has(item.subscriptionName))
-      .reduce((sum, item) => sum + item.forecastCost, 0);
-  }
-
-  private resolveOfficialForecastRemainingYear(): number | null {
-    const entries = this.azureRemainingYearForecastBySubscription();
     if (entries.length === 0) {
       return null;
     }
@@ -821,6 +957,11 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       if (parsed) {
         years.add(parsed.getFullYear());
       }
+    }
+
+    const currentYear = new Date().getFullYear();
+    if (years.has(currentYear)) {
+      return currentYear;
     }
 
     if (years.size > 0) {
@@ -860,6 +1001,20 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     }
 
     return Array.from(monthKeys).sort((a, b) => b.localeCompare(a))[0] ?? null;
+  }
+
+  private resolveDefaultMonthForYear(year: number | null): string | null {
+    if (!year) {
+      return null;
+    }
+
+    const today = new Date();
+    if (year === today.getFullYear()) {
+      const currentMonthKey = `${year}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+      return currentMonthKey;
+    }
+
+    return this.findLatestMonthForYear(year) ?? `${year}-01`;
   }
 
   private parseUsageDate(value: string): Date | null {

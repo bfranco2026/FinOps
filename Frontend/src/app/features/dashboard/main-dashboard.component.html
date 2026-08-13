@@ -11,7 +11,6 @@
         />
         <div>
           <h1 class="text-xl font-bold tracking-[0.08em] md:text-2xl">DASHBOARD / MAIN COST</h1>
-          <p class="mt-1 text-xs uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Azure FinOps Cost Intelligence Hub</p>
         </div>
       </div>
 
@@ -94,7 +93,7 @@
                 @for (month of monthlySubscriptionMonthLabels(); track $index) {
                   <th
                     class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]"
-                    [style.color]="monthlySubscriptionTable().months[$index] === selectedMonthKey() ? 'var(--color-primary)' : 'var(--color-text-muted)'"
+                    [style.color]="monthlySubscriptionTable().months[$index] === effectiveSelectedMonthKey() ? 'var(--color-primary)' : 'var(--color-text-muted)'"
                   >
                     {{ month }}
                   </th>
@@ -107,7 +106,7 @@
                 <tr class="rounded-xl bg-[var(--color-surface-alt)]">
                   <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.subscriptionName }}</td>
                   @for (value of row.values; track $index) {
-                    <td class="px-3 py-2 text-right" [class.font-semibold]="monthlySubscriptionTable().months[$index] === selectedMonthKey()">
+                    <td class="px-3 py-2 text-right" [class.font-semibold]="monthlySubscriptionTable().months[$index] === effectiveSelectedMonthKey()">
                       {{ value | currency: 'USD' : 'symbol' : '1.0-0' }}
                     </td>
                   }
@@ -139,11 +138,11 @@
         </article>
 
         <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Forecast year end</p>
+          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total cost last year</p>
           <p class="mt-2 text-2xl font-semibold">
-            {{ selectedYearStats().forecastYearEnd === null ? 'N/A' : (selectedYearStats().forecastYearEnd | currency: 'USD' : 'symbol' : '1.0-0') }}
+            {{ selectedYearStats().hasPreviousYear ? (selectedYearStats().totalCostLastYear | currency: 'USD' : 'symbol' : '1.0-0') : 'N/A' }}
           </p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Projected total billed cost through December.</p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Reference actual billed total for previous year.</p>
         </article>
 
         <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
@@ -161,14 +160,14 @@
         <header class="mb-3 flex items-center justify-between gap-3">
           <div>
             <h2 class="text-lg font-semibold">Monthly Cost by Subscription</h2>
-            <span class="text-xs text-[var(--color-text-muted)]">Selected month ranked by subscription.</span>
+            <span class="text-xs text-[var(--color-text-muted)]">Comparison between last month, forecast and actual.</span>
           </div>
           <div class="flex items-center gap-2">
             <label class="text-[11px] text-[var(--color-text-muted)]" for="monthSelect">Month</label>
             <select
               id="monthSelect"
               class="input-field h-8 min-h-8 min-w-[88px] px-2 py-1 text-xs"
-              [value]="selectedMonthKey()"
+              [value]="effectiveSelectedMonthKey()"
               (change)="onMonthChange(($any($event.target).value))"
               aria-label="Select month"
             >
@@ -208,36 +207,82 @@
         </article>
       </section>
 
-      <section class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-        <header class="mb-3 flex items-center justify-between">
-          <div>
-            <h2 class="text-lg font-semibold">Top 15 Resources - Monthly Cost</h2>
-            <span class="text-xs text-[var(--color-text-muted)]">Resources ranked for the selected month.</span>
-          </div>
-          <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
-        </header>
+      <section class="grid gap-4 xl:grid-cols-3">
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)] xl:col-span-2">
+          <header class="mb-3 flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-semibold">Top 10 Resources - Monthly Cost</h2>
+              <span class="text-xs text-[var(--color-text-muted)]">Resources ranked for the selected month and current subscription filter.</span>
+            </div>
+            <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
+          </header>
 
-        <ol class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          @for (entry of rankedTopResources(); track entry.resource.resourceId) {
-            <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
-                  <p class="truncate text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
-                  <p class="truncate text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName ?? 'Unknown subscription' }}</p>
-                </div>
-                <div class="text-right">
-                  <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-                  <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
-                </div>
-              </div>
+          @if (rankedTopResources().length === 0) {
+            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
+              No monthly resource ranking data for the selected month and subscription filter.
+            </p>
+          } @else {
+            <ol class="grid gap-2 md:grid-cols-2">
+              @for (entry of rankedTopResources(); track entry.position) {
+                <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
+                      <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
+                      <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName ?? 'Unknown subscription' }}</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
+                      <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
+                    </div>
+                  </div>
 
-              <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
-                <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
-              </div>
-            </li>
+                  <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
+                    <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
+                  </div>
+                </li>
+              }
+            </ol>
           }
-        </ol>
+        </article>
+
+        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+          <header class="mb-3 flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-semibold">Top 5 Resources - Annual</h2>
+              <span class="text-xs text-[var(--color-text-muted)]">Top resources in selected year and current subscription filter.</span>
+            </div>
+            <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceAnnualTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
+          </header>
+
+          @if (rankedTopResourcesAnnual().length === 0) {
+            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
+              No annual resource ranking data for the selected year and subscription filter.
+            </p>
+          } @else {
+            <ol class="grid gap-2">
+              @for (entry of rankedTopResourcesAnnual(); track entry.position) {
+                <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
+                      <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
+                      <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName ?? 'Unknown subscription' }}</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
+                      <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
+                    </div>
+                  </div>
+
+                  <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
+                    <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
+                  </div>
+                </li>
+              }
+            </ol>
+          }
+        </article>
       </section>
     }
   </section>
