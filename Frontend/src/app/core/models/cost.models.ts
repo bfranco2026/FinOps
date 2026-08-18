@@ -10,8 +10,11 @@ export interface CostQueryParameters {
 export interface ResourceCategoryCost {
   categoryCode: string;
   categoryLabel: string;
-  billedCost: number;
-  monthStart?: string;
+  billingCurrency?: string | null;
+  totalBilledCost: number;
+  totalEffectiveCost: number;
+  resourceCount: number;
+  percentOfTotal: number;
 }
 
 export interface MonthlyTrendPoint {

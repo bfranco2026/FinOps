@@ -1,40 +1,35 @@
 <section class="page">
   <div class="page-header">
-    <h1>Dashboard — Por Categoria</h1>
+    <h1>Dashboard — By Category</h1>
   </div>
 
   <div class="filters-bar">
     <label>
       Subscription:
       <select class="input-field" (change)="filters.subscription.set($any($event.target).value)">
-        <option value="">All</option>
-        <option>Production</option>
-        <option>Infrastructure</option>
-        <option>Dev/Test</option>
+        <option *ngFor="let sub of subscriptions()" [value]="sub === 'All' ? '' : sub">{{ sub }}</option>
       </select>
     </label>
 
     <label>
       Category:
       <select class="input-field" (change)="filters.category.set($any($event.target).value)">
-        <option value="">All</option>
-        <option value="VirtualMachine">VirtualMachine</option>
-        <option value="Storage">Storage</option>
-        <option value="Network">Network</option>
+        <option *ngFor="let cat of availableCategories()" [value]="cat.code">{{ cat.label }}</option>
       </select>
     </label>
 
     <label>
       Year:
-      <select class="year-chip" (change)="filters.year.set(+$any($event.target).value)">
+      <select class="year-chip" (change)="selectedYear.set(+$any($event.target).value)">
         <option>{{ selectedYear() }}</option>
       </select>
     </label>
 
     <label>
       Month:
-      <select class="input-field" (change)="filters.monthKey.set($any($event.target).value)">
-        <option [value]="selectedMonthKey()">{{ selectedMonthKey() }}</option>
+      <select class="input-field" (change)="selectedMonthKey.set($any($event.target).value)">
+        <option value="">All Months</option>
+        <option *ngFor="let m of months; let i = index" [value]="getMonthYear(i)">{{ m }}</option>
       </select>
     </label>
   </div>
@@ -49,8 +44,7 @@
 
     <div class="overflow-x-auto">
       <div *ngIf="loading()" class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">Loading category data...</div>
-      <div *ngIf="!loading()" class="debug text-xs text-[var(--color-text-muted)] mb-2">Query: {{ lastQuery() | json }}</div>
-      <table class="min-w-full border-separate border-spacing-y-2 text-sm">
+      <table *ngIf="!loading()" class="min-w-full border-separate border-spacing-y-2 text-sm">
         <thead>
           <tr>
             <th class="text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Category</th>
@@ -64,8 +58,13 @@
           </tr>
           <tr *ngFor="let row of categoryTable()" class="rounded-xl bg-[var(--color-surface-alt)]">
             <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.categoryLabel }}</td>
-            <td *ngFor="let v of months" class="px-3 py-2 text-center month-value">{{ (row.billedCost / 12) | currency:'USD':'symbol':'1.0-0' }}</td>
-            <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.billedCost | currency:'USD':'symbol':'1.0-0' }}</td>
+            <td *ngFor="let m of months" class="px-3 py-2 text-center month-value">{{ (row.monthlyValues[m] || 0) | currency:'USD':'symbol':'1.0-0' }}</td>
+            <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.totalBilledCost | currency:'USD':'symbol':'1.0-0' }}</td>
+          </tr>
+          <tr class="rounded-xl bg-[var(--color-surface)] font-semibold">
+            <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface)] px-3 py-3">Total</td>
+            <td *ngFor="let m of months" class="px-3 py-3 text-center">{{ getMonthTotal(m) | currency:'USD':'symbol':'1.0-0' }}</td>
+            <td class="rounded-r-xl px-3 py-3 text-right">{{ getGrandTotal() | currency:'USD':'symbol':'1.0-0' }}</td>
           </tr>
         </tbody>
       </table>
@@ -76,19 +75,18 @@
     <header class="mb-3">
       <div>
         <h2 class="text-lg font-semibold">Category Cost Trend</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">Monthly trend by category (approximation).</span>
+        <span class="text-xs text-[var(--color-text-muted)]">Monthly trend by category.</span>
       </div>
     </header>
-    <div #categoryChart class="h-[320px] w-full" role="img" aria-label="Category bar chart"></div>
+    <div #categoryChart class="h-[400px] w-full" role="img" aria-label="Category bar chart"></div>
   </section>
 
   <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
     <header class="mb-3 flex items-center justify-between">
       <div>
-        <h2 class="text-lg font-semibold">Top recursos por categoria</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">Top resources ranked for the selected month and filters.</span>
+        <h2 class="text-lg font-semibold">Top Resources by Category</h2>
+        <span class="text-xs text-[var(--color-text-muted)]">Top resources ranked for the selected filters.</span>
       </div>
-      <span class="text-xs text-[var(--color-text-muted)]">Total: --</span>
     </header>
     <app-top-resources-list [categoryCode]="filters.category()" [take]="15" [items]="topResources()"></app-top-resources-list>
   </section>
