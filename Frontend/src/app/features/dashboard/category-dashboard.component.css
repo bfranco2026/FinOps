@@ -2,8 +2,28 @@
 .page-header h1 { margin: 0 0 12px 0; }
 .filters-bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
 .filters-bar label { font-size:14px; color:var(--color-text); }
+
+/* Reuse main dashboard form controls styling */
+.input-field {
+	border: 1px solid var(--color-border);
+	border-radius: 0.75rem;
+	background: var(--color-surface-alt);
+	color: var(--color-text-primary);
+	padding: 0.45rem 0.65rem;
+	min-height: 2.2rem;
+}
+
+.btn-primary { min-height:2.3rem; border-radius:0.75rem; background:var(--color-primary); color:#fff; padding:0.4rem 0.8rem }
+.year-chip { min-height:2.15rem; border-radius:999px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text-muted); padding:0.25rem 0.6rem; font-weight:700 }
+
 .category-table table { width:100%; border-collapse:collapse }
 .category-table th, .category-table td { padding:6px 8px; border:1px solid var(--color-border); text-align:right }
 .category-table th:first-child, .category-table td:first-child { text-align:left }
 .chart-canvas { width:100%; }
 .top-resources-section { margin-top:18px }
+
+/* Table month value centering and selected month highlight */
+.month-value { text-align: center }
+.table-selected-month-header { color: var(--color-primary); font-weight:700 }
+.selected-month-cell { background: color-mix(in srgb, var(--color-primary) 8%, transparent); border-left:3px solid color-mix(in srgb, var(--color-primary) 60%, transparent); border-right:3px solid color-mix(in srgb, var(--color-primary) 60%, transparent) }
+

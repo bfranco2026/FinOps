@@ -44,8 +44,11 @@ export class CostApiService {
     });
   }
 
-  getTopResources(query: CostQueryParameters, take = 15): Observable<TopResourceCost[]> {
-    const params = this.createParams(query).set('take', String(take));
+  getTopResources(query: CostQueryParameters, take = 15, skip = 0): Observable<TopResourceCost[]> {
+    let params = this.createParams(query).set('take', String(take));
+    if (skip && Number(skip) > 0) {
+      params = params.set('skip', String(skip));
+    }
     return this.httpClient.get<TopResourceCost[]>(`${this.basePath}/top-resources`, { params });
   }
 

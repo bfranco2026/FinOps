@@ -28,6 +28,8 @@ export class CategoryDashboardComponent implements AfterViewInit {
 
   readonly categoryTable = signal<ResourceCategoryCost[]>([]);
   readonly topResources = signal<TopResourceCost[]>([]);
+  readonly loading = signal(false);
+  readonly lastQuery = signal<any | null>(null);
 
   readonly months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 
@@ -67,14 +69,17 @@ export class CategoryDashboardComponent implements AfterViewInit {
 
   private loadData() {
     const q = this.filters.buildQuery();
+    this.lastQuery.set(q);
+    this.loading.set(true);
 
     this.costApi.getByResourceCategory(q).pipe(take(1)).subscribe({
       next: (data) => {
         this.categoryTable.set(data);
         this.renderChart();
+        this.loading.set(false);
       },
       error: () => {
-        // keep empty
+        this.loading.set(false);
       },
     });
 
