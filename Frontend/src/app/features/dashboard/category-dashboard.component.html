@@ -1,94 +1,190 @@
-<section class="page">
+<main id="main-content" class="min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+  <section class="mx-auto max-w-[1400px] p-4 md:p-6 lg:p-8">
+    <header class="mb-6 flex flex-col gap-4">
       <div>
         <h1 class="text-xl font-bold tracking-[0.08em] md:text-2xl">DASHBOARD / CATEGORY</h1>
         <p class="mt-1 text-xs text-[var(--color-text-muted)]">Enterprise cloud cost visibility and trend analysis</p>
       </div>
 
-  <div class="filters-bar">
-    <label>
-      Subscription:
-      <select class="input-field" (change)="filters.subscription.set($any($event.target).value)">
-        <option *ngFor="let sub of subscriptions()" [value]="sub === 'All' ? '' : sub">{{ sub }}</option>
-      </select>
-    </label>
+      <div class="filters-toolbar" role="group" aria-label="Category dashboard filters">
+        <div class="filters-meta">
+          <span class="filters-label">Filters</span>
+          <span class="filters-count">{{ categoryTable().length }} categories loaded</span>
+        </div>
 
-    <label>
-      Category:
-      <select class="input-field" (change)="filters.category.set($any($event.target).value)">
-        <option *ngFor="let cat of availableCategories()" [value]="cat.code">{{ cat.label }}</option>
-      </select>
-    </label>
+        <div class="filters-grid">
+          <label class="filter-control" for="categorySubscriptionFilter">
+            <span class="filter-title">Subscription</span>
+            <select
+              id="categorySubscriptionFilter"
+              class="input-field"
+              [value]="selectedSubscription()"
+              (change)="onSubscriptionChange(($any($event.target).value))"
+              aria-label="Filter by subscription"
+            >
+              <option *ngFor="let sub of subscriptions(); trackBy: trackBySubscription" [value]="sub === 'All' ? '' : sub">{{ sub }}</option>
+            </select>
+          </label>
 
-    <label>
-      Year:
-      <select class="year-chip" (change)="selectedYear.set(+$any($event.target).value)">
-        <option>{{ selectedYear() }}</option>
-      </select>
-    </label>
+          <label class="filter-control" for="categoryCodeFilter">
+            <span class="filter-title">Category</span>
+            <select
+              id="categoryCodeFilter"
+              class="input-field"
+              [value]="selectedCategory()"
+              (change)="onCategoryChange(($any($event.target).value))"
+              aria-label="Filter by category"
+            >
+              <option *ngFor="let cat of availableCategories(); trackBy: trackByOptionValue" [value]="cat.code">
+                {{ cat.label }}
+              </option>
+            </select>
+          </label>
 
-    <label>
-      Month:
-      <select class="input-field" (change)="selectedMonthKey.set($any($event.target).value)">
-        <option value="">All Months</option>
-        <option *ngFor="let m of months; let i = index" [value]="getMonthYear(i)">{{ m }}</option>
-      </select>
-    </label>
-  </div>
+          <label class="filter-control" for="categoryYearFilter">
+            <span class="filter-title">Year</span>
+            <select
+              id="categoryYearFilter"
+              class="input-field"
+              [value]="selectedYear()"
+              (change)="onYearChange(($any($event.target).value))"
+              aria-label="Filter by year"
+            >
+              <option *ngFor="let year of yearOptions; trackBy: trackByYear" [value]="year">{{ year }}</option>
+            </select>
+          </label>
 
-  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-    <header class="mb-3 flex items-center justify-between gap-2">
-      <div>
-        <h2 class="text-lg font-semibold">Monthly Cost by Category</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">Aggregated billed cost grouped by resource category.</span>
+          <label class="filter-control" for="categoryMonthFilter">
+            <span class="filter-title">Month</span>
+            <select
+              id="categoryMonthFilter"
+              class="input-field"
+              [value]="selectedMonthKey()"
+              (change)="onMonthChange(($any($event.target).value))"
+              aria-label="Filter top resources by month"
+            >
+              <option *ngFor="let m of months; let i = index; trackBy: trackByMonth" [value]="getMonthKey(i)">
+                {{ getMonthLabel(i) }}
+              </option>
+            </select>
+          </label>
+        </div>
       </div>
     </header>
 
-    <div class="overflow-x-auto">
-      <div *ngIf="loading()" class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">Loading category data...</div>
-      <table *ngIf="!loading()" class="min-w-full border-separate border-spacing-y-2 text-sm">
-        <thead>
-          <tr>
-            <th class="text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Category</th>
-            <th *ngFor="let m of months" class="text-center text-xs uppercase tracking-wide text-[var(--color-text-muted)]">{{ m }}</th>
-            <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="categoryTable().length === 0" class="rounded-xl bg-[var(--color-panel)]">
-            <td class="px-3 py-6 text-center text-[var(--color-text-muted)]" colspan="14">No category data for the selected filters.</td>
-          </tr>
-          <tr *ngFor="let row of categoryTable()" class="rounded-xl bg-[var(--color-surface-alt)]">
-            <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.categoryLabel }}</td>
-            <td *ngFor="let m of months" class="px-3 py-2 text-center month-value">{{ (row.monthlyValues[m] || 0) | currency:'USD':'symbol':'1.0-0' }}</td>
-            <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.totalBilledCost | currency:'USD':'symbol':'1.0-0' }}</td>
-          </tr>
-          <tr class="rounded-xl bg-[var(--color-surface)] font-semibold">
-            <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface)] px-3 py-3">Total</td>
-            <td *ngFor="let m of months" class="px-3 py-3 text-center">{{ getMonthTotal(m) | currency:'USD':'symbol':'1.0-0' }}</td>
-            <td class="rounded-r-xl px-3 py-3 text-right">{{ getGrandTotal() | currency:'USD':'symbol':'1.0-0' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+    <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">Monthly Cost by Category</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Aggregated billed cost grouped by resource category.</span>
+        </div>
+      </header>
 
-  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-    <header class="mb-3">
-      <div>
-        <h2 class="text-lg font-semibold">Category Cost Trend</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">Monthly trend by category.</span>
-      </div>
-    </header>
-    <div #categoryChart class="h-[400px] w-full" role="img" aria-label="Category bar chart"></div>
-  </section>
+      <div class="overflow-x-auto">
+        <div
+          *ngIf="loading()"
+          class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]"
+          aria-live="polite"
+        >
+          Loading category data...
+        </div>
 
-  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-    <header class="mb-3 flex items-center justify-between">
-      <div>
-        <h2 class="text-lg font-semibold">Top Resources by Category</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">Top resources ranked for the selected filters.</span>
+        <table *ngIf="!loading()" class="category-table min-w-full border-separate border-spacing-y-2 text-sm">
+          <thead>
+            <tr>
+              <th class="sticky left-0 top-0 z-20 bg-[var(--color-panel)] text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Category</th>
+              <th
+                *ngFor="let m of months; trackBy: trackByMonth"
+                class="sticky top-0 z-10 bg-[var(--color-panel)] text-center text-xs uppercase tracking-wide text-[var(--color-text-muted)] table-month-header"
+                [class.table-selected-month-header]="m === selectedMonthCode()"
+              >
+                {{ m }}
+              </th>
+              <th class="sticky top-0 z-10 bg-[var(--color-panel)] text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="categoryTable().length === 0" class="rounded-xl bg-[var(--color-panel)]">
+              <td class="px-3 py-6 text-center text-[var(--color-text-muted)]" colspan="14">No category data for the selected filters.</td>
+            </tr>
+
+            <tr *ngFor="let row of categoryTable(); trackBy: trackByCategoryCode" class="rounded-xl bg-[var(--color-surface-alt)]">
+              <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.categoryLabel }}</td>
+              <td
+                *ngFor="let m of months; trackBy: trackByMonth"
+                class="px-3 py-2 text-center month-value"
+                [class.font-semibold]="m === selectedMonthCode()"
+                [class.selected-month-cell]="m === selectedMonthCode()"
+              >
+                {{ (row.monthlyValues[m] || 0) | currency: 'USD' : 'symbol' : '1.0-0' }}
+              </td>
+              <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.totalBilledCost | currency: 'USD' : 'symbol' : '1.0-0' }}</td>
+            </tr>
+
+            <tr class="rounded-xl bg-[var(--color-surface)] font-semibold">
+              <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface)] px-3 py-3">Total</td>
+              <td
+                *ngFor="let m of months; trackBy: trackByMonth"
+                class="px-3 py-3 text-center"
+                [class.font-semibold]="m === selectedMonthCode()"
+                [class.selected-month-cell]="m === selectedMonthCode()"
+              >
+                {{ getMonthTotal(m) | currency: 'USD' : 'symbol' : '1.0-0' }}
+              </td>
+              <td class="rounded-r-xl px-3 py-3 text-right">{{ getGrandTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-    </header>
-    <app-top-resources-list [categoryCode]="filters.category()" [take]="15" [items]="topResources()"></app-top-resources-list>
+    </section>
+
+    <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3">
+        <div>
+          <h2 class="text-lg font-semibold">Category Cost Trend</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Monthly trend by category.</span>
+        </div>
+      </header>
+      <div #categoryChart class="h-[400px] w-full" role="img" aria-label="Category bar chart"></div>
+    </section>
+
+    <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">Top 10 Resources by Category</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">
+            Ranked resources for {{ selectedMonthLabel() }} and current filters.
+          </span>
+        </div>
+        <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
+      </header>
+
+      <p
+        *ngIf="rankedTopResources().length === 0"
+        class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]"
+      >
+        No monthly resource ranking data for the selected filters.
+      </p>
+
+      <ol *ngIf="rankedTopResources().length > 0" class="grid gap-2 md:grid-cols-2">
+        <li *ngFor="let entry of rankedTopResources(); trackBy: trackByRank" class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
+              <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName || 'Unnamed resource' }}</p>
+              <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName || 'Unknown subscription' }}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
+              <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
+            </div>
+          </div>
+
+          <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
+            <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
+          </div>
+        </li>
+      </ol>
+    </section>
   </section>
-</section>
+</main>
