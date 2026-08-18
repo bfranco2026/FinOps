@@ -70,8 +70,11 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
 
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
-  readonly selectedYear = signal<number | null>(null);
-  readonly selectedMonthKey = signal<string | null>(null);
+  // Initialize to current year/month so the UI opens on the month being collected
+  readonly selectedYear = signal<number | null>(new Date().getFullYear());
+  readonly selectedMonthKey = signal<string | null>(`${new Date().getFullYear()}-${String(
+    new Date().getMonth() + 1,
+  ).padStart(2, '0')}`);
   readonly selectedSubscriptions = signal<string[] | null>(null);
 
   readonly effectiveSelectedMonthKey = computed(() => this.resolveEffectiveMonthKey());
@@ -158,6 +161,10 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     const hasPreviousMonth = previousActualBilled > 0;
     const savings = hasPreviousMonth ? previousActualBilled - actualBilled : 0;
     const savingsPercent = hasPreviousMonth ? (savings / previousActualBilled) * 100 : 0;
+    // For UI we prefer saving to appear as negative number and extra spend as positive
+    const savingsSigned = -savings;
+    const savingsPercentSigned = -savingsPercent;
+    const trendType = savings > 0 ? 'saving' : savings < 0 ? 'extra' : 'neutral';
     let changeLabel = 'No forecast available for the selected month';
     if (forecastEndOfMonth !== null) {
       const deltaToClose = forecastEndOfMonth - actualBilled;
@@ -172,6 +179,9 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       forecastEndOfMonth,
       savings,
       savingsPercent,
+      savingsSigned,
+      savingsPercentSigned,
+      trendType,
       hasPreviousMonth,
       changeLabel,
     };
@@ -198,6 +208,9 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     const hasPreviousYear = previousYearActualBilled > 0;
     const savings = hasPreviousYear ? previousYearActualBilled - actualBilled : 0;
     const savingsPercent = hasPreviousYear ? (savings / previousYearActualBilled) * 100 : 0;
+    const savingsSigned = -savings;
+    const savingsPercentSigned = -savingsPercent;
+    const trendType = savings > 0 ? 'saving' : savings < 0 ? 'extra' : 'neutral';
 
     let changeLabel = 'No prior year data';
     if (hasPreviousYear) {
@@ -209,6 +222,9 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       totalCostLastYear: previousYearActualBilled,
       savings,
       savingsPercent,
+      savingsSigned,
+      savingsPercentSigned,
+      trendType,
       hasPreviousYear,
       changeLabel,
     };
@@ -217,11 +233,13 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
   readonly monthlySubscriptionTable = computed(() => {
     const year = this.selectedYear();
     if (!year) {
-      return { months: [] as string[], rows: [] as Array<{ subscriptionName: string; values: number[]; total: number }> };
+      return { months: [] as string[], rows: [] as Array<{ subscriptionName: string; values: Array<number | null>; total: number }>, totals: [] as Array<number | null> };
     }
 
     const months = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
     const bySubscription = new Map<string, number[]>();
+    const latestMonthKey = this.findLatestMonthForYear(year);
+    const latestMonthIndex = latestMonthKey ? Number(latestMonthKey.split('-')[1]) - 1 : -1;
 
     for (const row of this.dailyBySubscription()) {
       const parsed = this.parseUsageDate(row.usageDate);
@@ -243,15 +261,36 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       values[monthIndex] += row.billedCost;
     }
 
-    const rows = Array.from(bySubscription.entries())
-      .map(([subscriptionName, values]) => ({
+    const rows: Array<{ subscriptionName: string; values: Array<number | null>; total: number }> = Array.from(bySubscription.entries()).map(([subscriptionName, values]) => {
+      // convert months after latestMonthIndex to null so template shows empty cells
+      const valuesWithNulls: Array<number | null> = values.map((v, idx) => (latestMonthIndex >= 0 && idx > latestMonthIndex ? null : v));
+      const total = valuesWithNulls.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      return {
         subscriptionName,
-        values,
-        total: values.reduce((sum, value) => sum + value, 0),
-      }))
-      .sort((a, b) => b.total - a.total);
+        values: valuesWithNulls,
+        total,
+      };
+    });
 
-    return { months, rows };
+    // sort rows by total descending
+    rows.sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+
+    // compute totals per month and annual total (null when no data)
+    const totals: Array<number | null> = months.map((_, monthIndex) => {
+      const sum = rows.reduce<number>((s, r) => s + (r.values[monthIndex] ?? 0), 0);
+      // if all rows have null at this month, return null
+      const anyHasData = rows.some((r) => r.values[monthIndex] !== null && r.values[monthIndex] !== undefined);
+      return anyHasData ? sum : null;
+    });
+
+    const annualTotal = totals.reduce<number>((s, v) => s + (v ?? 0), 0);
+
+    return { months, rows, totals };
+  });
+
+  readonly monthlySubscriptionTotalsSum = computed(() => {
+    const totals = this.monthlySubscriptionTable().totals ?? [];
+    return totals.reduce<number>((s, v) => s + (v ?? 0), 0);
   });
 
   readonly monthlySubscriptionMonthLabels = computed(() =>
@@ -351,9 +390,11 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
       : table.rows;
 
     const topSubscriptions = visibleRows.slice(0, 5);
-    const totalValues = table.months.map((_, monthIndex) =>
-      visibleRows.reduce((sum, row) => sum + (row.values[monthIndex] ?? 0), 0),
-    );
+    const totalValues = table.months.map((_, monthIndex) => {
+      const sum = visibleRows.reduce((s, row) => s + (row.values[monthIndex] ?? 0), 0);
+      const anyHasData = visibleRows.some((r) => r.values[monthIndex] !== null && r.values[monthIndex] !== undefined);
+      return anyHasData ? sum : null;
+    });
 
     const series = topSubscriptions.map((row) => ({
       name: row.subscriptionName,
@@ -637,6 +678,7 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     }) as NonNullable<EChartsCoreOption['series']>;
 
     const options: EChartsCoreOption = {
+      backgroundColor: this.resolveCssVar('--color-panel', '#ffffff'),
       tooltip: {
         trigger: 'axis',
         valueFormatter: (value: unknown) => this.formatCurrency(Number(value)),
@@ -836,6 +878,8 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
           this.topResourcesAnnual.set(response.topResourcesAnnual);
           this.topVirtualMachines.set(response.topVirtualMachines);
           this.azureForecastBySubscription.set(response.azureForecastBySubscription);
+            // re-render charts now that forecast and rankings are available
+            this.scheduleChartRender();
         },
         error: () => {
           this.topResources.set([]);
@@ -949,29 +993,9 @@ export class MainDashboardComponent implements AfterViewInit, OnDestroy {
     dailyRows: DailySubscriptionCost[],
     monthlyRows: MonthlyTrendPoint[],
   ): number | null {
-    const years = new Set<number>();
-
-    for (const row of dailyRows) {
-      const parsed = this.parseUsageDate(row.usageDate);
-      if (parsed) {
-        years.add(parsed.getFullYear());
-      }
-    }
-
+    // Prefer the current year by default so the UI opens on the month being collected.
     const currentYear = new Date().getFullYear();
-    if (years.has(currentYear)) {
-      return currentYear;
-    }
-
-    if (years.size > 0) {
-      return Array.from(years).sort((a, b) => b - a)[0] ?? null;
-    }
-
-    for (const row of monthlyRows) {
-      years.add(this.parseMonthKey(row.monthStart).year);
-    }
-
-    return Array.from(years).sort((a, b) => b - a)[0] ?? null;
+    return currentYear;
   }
 
   private findLatestMonthForYear(year: number | null): string | null {

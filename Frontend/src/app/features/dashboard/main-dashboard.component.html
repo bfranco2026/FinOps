@@ -7,276 +7,315 @@
       </div>
 
       @if (!loading()) {
-        <div class="subscriptions-toolbar" role="group" aria-label="Subscription filter">
-          <div class="subscriptions-meta">
-            <span class="subscriptions-label">Subscriptions</span>
-            <span class="subscriptions-count">{{ selectedSubscriptions() === null ? subscriptionFilterOptions().length : selectedSubscriptions()!.length }} selected</span>
-          </div>
-
-          <div class="subscriptions-list">
-            <button
-              type="button"
-              class="subscription-chip"
-              [class.subscription-chip--active]="selectedSubscriptions() === null"
-              (click)="showAllSubscriptions()"
-              [attr.aria-pressed]="selectedSubscriptions() === null"
-              aria-label="Show all subscriptions"
-            >
-              All
-            </button>
-
-            @for (subscription of subscriptionFilterOptions(); track subscription) {
-              <button
-                type="button"
-                class="subscription-chip"
-                [class.subscription-chip--active]="isSubscriptionVisible(subscription)"
-                (click)="toggleSubscriptionVisibility(subscription)"
-                [attr.aria-pressed]="isSubscriptionVisible(subscription)"
-                [attr.aria-label]="'Toggle subscription ' + subscription"
-              >
-                {{ subscription }}
-              </button>
-            }
-          </div>
+      <div class="subscriptions-toolbar" role="group" aria-label="Subscription filter">
+        <div class="subscriptions-meta">
+          <span class="subscriptions-label">Subscriptions</span>
+          <span class="subscriptions-count">{{ selectedSubscriptions() === null ? subscriptionFilterOptions().length :
+            selectedSubscriptions()!.length }} selected</span>
         </div>
+
+        <div class="subscriptions-list">
+          <button type="button" class="subscription-chip"
+            [class.subscription-chip--active]="selectedSubscriptions() === null" (click)="showAllSubscriptions()"
+            [attr.aria-pressed]="selectedSubscriptions() === null" aria-label="Show all subscriptions">
+            All
+          </button>
+
+          @for (subscription of subscriptionFilterOptions(); track subscription) {
+          <button type="button" class="subscription-chip"
+            [class.subscription-chip--active]="isSubscriptionVisible(subscription)"
+            (click)="toggleSubscriptionVisibility(subscription)"
+            [attr.aria-pressed]="isSubscriptionVisible(subscription)"
+            [attr.aria-label]="'Toggle subscription ' + subscription">
+            {{ subscription }}
+          </button>
+          }
+        </div>
+      </div>
       }
     </header>
 
     @if (loading()) {
-      <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-6" aria-live="polite">
-        Loading dashboard data...
-      </div>
+    <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-6" aria-live="polite">
+      Loading dashboard data...
+    </div>
     }
 
     @if (errorMessage(); as error) {
-      <div class="mb-4 rounded-2xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] p-4 text-sm text-[var(--color-danger)]" role="alert">
-        {{ error }}
-      </div>
+    <div
+      class="mb-4 rounded-2xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] p-4 text-sm text-[var(--color-danger)]"
+      role="alert">
+      {{ error }}
+    </div>
     }
 
     @if (!loading()) {
-      <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-        <header class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-lg font-semibold">Monthly Cost by Subscription Matrix</h2>
-            <span class="text-xs text-[var(--color-text-muted)]">Matrix view for the selected year.</span>
-          </div>
-
-          <div class="flex items-center gap-1.5 md:ml-auto">
-            <label class="text-[11px] text-[var(--color-text-muted)]" for="yearSelect">Year</label>
-            <select
-              id="yearSelect"
-              class="input-field h-8 min-h-8 min-w-[96px] px-2 py-1 text-xs"
-              [value]="selectedYear()"
-              (change)="onYearChange(($any($event.target).value))"
-              aria-label="Select year"
-            >
-              @for (year of availableYears(); track year) {
-                <option [value]="year">{{ year }}</option>
-              }
-            </select>
-          </div>
-        </header>
-
-        <div class="overflow-x-auto">
-          <table class="min-w-full border-separate border-spacing-y-2 text-sm">
-            <thead>
-              <tr>
-                <th class="sticky left-0 z-10 bg-[var(--color-panel)] text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Subscription</th>
-                @for (month of monthlySubscriptionMonthLabels(); track $index) {
-                  <th
-                    class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]"
-                    [style.color]="monthlySubscriptionTable().months[$index] === effectiveSelectedMonthKey() ? 'var(--color-primary)' : 'var(--color-text-muted)'"
-                  >
-                    {{ month }}
-                  </th>
-                }
-                <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of monthlySubscriptionTable().rows; track row.subscriptionName) {
-                <tr class="rounded-xl bg-[var(--color-surface-alt)]">
-                  <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.subscriptionName }}</td>
-                  @for (value of row.values; track $index) {
-                    <td class="px-3 py-2 text-right" [class.font-semibold]="monthlySubscriptionTable().months[$index] === effectiveSelectedMonthKey()">
-                      {{ value | currency: 'USD' : 'symbol' : '1.0-0' }}
-                    </td>
-                  }
-                  <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.total | currency: 'USD' : 'symbol' : '1.0-0' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    <section
+      class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">Monthly Cost by Subscription Matrix</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Matrix view for the selected year.</span>
         </div>
-      </section>
 
-      <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-        <header class="mb-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-lg font-semibold">Annual Cost Trend by Subscription</h2>
-              <span class="text-xs text-[var(--color-text-muted)]">Legend only. Subscription filtering is controlled by the top filter.</span>
-            </div>
-          </div>
-        </header>
-        <div #annualLineChart class="h-[330px] w-full" role="img" aria-label="Annual line chart by subscription"></div>
-      </section>
+        <div class="flex items-center gap-1.5 md:ml-auto">
+          <label class="text-[11px] text-[var(--color-text-muted)]" for="yearSelect">Year</label>
+          <select id="yearSelect" class="input-field h-8 min-h-8 min-w-[96px] px-2 py-1 text-xs"
+            [value]="selectedYear()" (change)="onYearChange(($any($event.target).value))" aria-label="Select year">
+            @for (year of availableYears(); track year) {
+            <option [value]="year">{{ year }}</option>
+            }
+          </select>
+        </div>
+      </header>
 
-      <section class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Actual cost year to date</p>
-          <p class="mt-2 text-2xl font-semibold">{{ selectedYearStats().actualBilled | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Accumulated billed cost for the selected year so far.</p>
-        </article>
+      <div class="overflow-x-auto">
+        <table class="min-w-full border-separate border-spacing-y-2 text-sm">
+          <thead>
+            <tr>
+              <th
+                class="sticky left-0 z-10 bg-[var(--color-panel)] text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
+                Subscription</th>
+              @for (month of monthlySubscriptionMonthLabels(); track $index) {
+              <th class="text-center text-xs uppercase tracking-wide text-[var(--color-text-muted)] table-month-header"
+                [class.table-selected-month-header]="monthlySubscriptionTable().months[$index] === effectiveSelectedMonthKey()">
+                {{ month }}
+              </th>
+              }
+              <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of (monthlySubscriptionTable()?.rows || []); track row.subscriptionName) {
+            <tr class="rounded-xl bg-[var(--color-surface-alt)]">
+              <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{
+                row.subscriptionName }}</td>
+              @for (value of row.values; track $index) {
+              <td class="px-3 py-2 text-center month-value"
+                [class.font-semibold]="(monthlySubscriptionTable()?.months || [])[ $index ] === effectiveSelectedMonthKey()"
+                [class.selected-month-cell]="(monthlySubscriptionTable()?.months || [])[ $index ] === effectiveSelectedMonthKey()">
+                {{ value === null ? '' : (value | currency: 'USD' : 'symbol' : '1.0-0') }}
+              </td>
+              }
+              <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.total | currency: 'USD' : 'symbol' :
+                '1.0-0' }}</td>
+            </tr>
+            }
+            <tr class="rounded-xl bg-[var(--color-panel)]">
+              <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-panel)] px-3 py-2 font-medium">Total</td>
+              @for (tot of (monthlySubscriptionTable()?.totals || []); track $index) {
+              <td class="px-3 py-2 text-center font-semibold">{{ tot === null ? '' : (tot | currency: 'USD' : 'symbol' :
+                '1.0-0') }}</td>
+              }
+              <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ monthlySubscriptionTotalsSum() | currency:
+                'USD' : 'symbol' : '1.0-0' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total cost last year</p>
-          <p class="mt-2 text-2xl font-semibold">
-            {{ selectedYearStats().hasPreviousYear ? (selectedYearStats().totalCostLastYear | currency: 'USD' : 'symbol' : '1.0-0') : 'N/A' }}
-          </p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Reference actual billed total for previous year.</p>
-        </article>
-
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Saving year vs previous year</p>
-          <p class="mt-2 text-2xl font-semibold">
-            {{ selectedYearStats().hasPreviousYear ? (Math.abs(selectedYearStats().savings) | currency: 'USD' : 'symbol' : '1.0-0') : 'N/A' }}
-          </p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            {{ selectedYearStats().hasPreviousYear ? selectedYearStats().changeLabel + ' (' + (selectedYearStats().savingsPercent | number: '1.0-1') + '%)' : selectedYearStats().changeLabel }}
-          </p>
-        </article>
-      </section>
-
-      <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-        <header class="mb-3 flex items-center justify-between gap-3">
+    <section
+      class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-lg font-semibold">Monthly Cost by Subscription</h2>
-            <span class="text-xs text-[var(--color-text-muted)]">Comparison between last month, forecast and actual.</span>
+            <h2 class="text-lg font-semibold">Annual Cost Trend by Subscription</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">Legend only. Subscription filtering is controlled by
+              the top filter.</span>
           </div>
-          <div class="flex items-center gap-2">
-            <label class="text-[11px] text-[var(--color-text-muted)]" for="monthSelect">Month</label>
-            <select
-              id="monthSelect"
-              class="input-field h-8 min-h-8 min-w-[88px] px-2 py-1 text-xs"
-              [value]="effectiveSelectedMonthKey()"
-              (change)="onMonthChange(($any($event.target).value))"
-              aria-label="Select month"
-            >
-              @for (month of monthOptions(); track month.key) {
-                <option [value]="month.key">{{ month.label }}</option>
-              }
-            </select>
-          </div>
-        </header>
+        </div>
+      </header>
+      <div #annualLineChart class="h-[330px] w-full" role="img" aria-label="Annual line chart by subscription"></div>
+    </section>
 
-        <div #monthlySubscriptionChart class="h-[320px] w-full" role="img" aria-label="Monthly billed cost by subscription chart"></div>
-      </section>
+    <section class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Actual cost year to date</p>
+        <p class="mt-2 text-2xl font-semibold">{{ selectedYearStats().actualBilled | currency: 'USD' : 'symbol' :
+          '1.0-0' }}</p>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">Accumulated billed cost for the selected year so far.</p>
+      </article>
 
-      <section class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Actual cost</p>
-          <p class="mt-2 text-2xl font-semibold">{{ selectedMonthStats().actualBilled | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Accumulated billed cost in the selected month.</p>
-        </article>
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total cost last year</p>
+        <p class="mt-2 text-2xl font-semibold">
+          {{ selectedYearStats().hasPreviousYear ? (selectedYearStats().totalCostLastYear | currency: 'USD' : 'symbol' :
+          '1.0-0') : 'N/A' }}
+        </p>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">Reference actual billed total for previous year.</p>
+      </article>
 
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Forecast end of month</p>
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Saving year vs previous year</p>
+        <article [class.card-saving]="selectedYearStats().trendType === 'saving'"
+          [class.card-extra]="selectedYearStats().trendType === 'extra'">
           <p class="mt-2 text-2xl font-semibold">
-            {{ selectedMonthStats().forecastEndOfMonth === null ? 'N/A' : (selectedMonthStats().forecastEndOfMonth | currency: 'USD' : 'symbol' : '1.0-0') }}
-          </p>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">{{ selectedMonthStats().changeLabel }}</p>
-        </article>
-
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Saving vs previous month</p>
-          <p class="mt-2 text-2xl font-semibold">
-            {{ selectedMonthStats().hasPreviousMonth ? (Math.abs(selectedMonthStats().savings) | currency: 'USD' : 'symbol' : '1.0-0') : 'N/A' }}
+            {{ selectedYearStats().hasPreviousYear ? (selectedYearStats().savingsSigned | currency: 'USD' : 'symbol' :
+            '1.0-0') : 'N/A' }}
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            {{ selectedMonthStats().hasPreviousMonth ? ((selectedMonthStats().savings >= 0 ? 'Saving' : 'Extra spend') + ' vs previous month (' + (selectedMonthStats().savingsPercent | number: '1.0-1') + '%)') : 'No prior month data' }}
+            {{ selectedYearStats().hasPreviousYear ? (selectedYearStats().trendType === 'saving' ? 'Saving' : 'Extra
+            spend') + ' vs previous year (' + (selectedYearStats().savingsPercentSigned | number: '1.0-1') + '%)' :
+            selectedYearStats().changeLabel }}
           </p>
         </article>
-      </section>
+      </article>
+    </section>
 
-      <section class="grid gap-4 xl:grid-cols-3">
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)] xl:col-span-2">
-          <header class="mb-3 flex items-center justify-between">
-            <div>
-              <h2 class="text-lg font-semibold">Top 10 Resources - Monthly Cost</h2>
-              <span class="text-xs text-[var(--color-text-muted)]">Resources ranked for the selected month and current subscription filter.</span>
+    <section
+      class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+      <header class="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Monthly Cost by Subscription</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Comparison between last month, forecast and
+            actual.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-[11px] text-[var(--color-text-muted)]" for="monthSelect">Month</label>
+          <select id="monthSelect" class="input-field h-8 min-h-8 min-w-[88px] px-2 py-1 text-xs"
+            (change)="onMonthChange($any($event.target).value)" aria-label="Select month">
+            @for (month of monthOptions(); track month.key) {
+            <option [value]="month.key" [selected]="month.key === effectiveSelectedMonthKey()">
+              {{ month.label }}
+            </option>
+            }
+          </select>
+        </div>
+      </header>
+
+      <div #monthlySubscriptionChart class="h-[320px] w-full" role="img"
+        aria-label="Monthly billed cost by subscription chart"></div>
+    </section>
+
+    <section class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Actual cost</p>
+        <p class="mt-2 text-2xl font-semibold">{{ selectedMonthStats().actualBilled | currency: 'USD' : 'symbol' :
+          '1.0-0' }}</p>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">Accumulated billed cost in the selected month.</p>
+      </article>
+
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Forecast end of month</p>
+        <p class="mt-2 text-2xl font-semibold">
+          {{ selectedMonthStats().forecastEndOfMonth === null ? 'N/A' : (selectedMonthStats().forecastEndOfMonth |
+          currency: 'USD' : 'symbol' : '1.0-0') }}
+        </p>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">{{ selectedMonthStats().changeLabel }}</p>
+      </article>
+
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]"
+        [class.card-saving]="selectedMonthStats().trendType === 'saving'"
+        [class.card-extra]="selectedMonthStats().trendType === 'extra'">
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Saving vs previous month</p>
+        <p class="mt-2 text-2xl font-semibold">
+          {{ selectedMonthStats().hasPreviousMonth ? (selectedMonthStats().savingsSigned | currency: 'USD' : 'symbol' :
+          '1.0-0') : 'N/A' }}
+        </p>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+          {{ selectedMonthStats().hasPreviousMonth ? (selectedMonthStats().trendType === 'saving' ? 'Saving' : 'Extra
+          spend') + ' vs previous month (' + (selectedMonthStats().savingsPercentSigned | number: '1.0-1') + '%)' : 'No
+          prior month data' }}
+        </p>
+      </article>
+    </section>
+
+    <section class="grid gap-4 xl:grid-cols-3">
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)] xl:col-span-2">
+        <header class="mb-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-semibold">Top 10 Resources - Monthly Cost</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">Resources ranked for the selected month and current
+              subscription filter.</span>
+          </div>
+          <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceTotal() | currency: 'USD' : 'symbol'
+            : '1.0-0' }}</span>
+        </header>
+
+        @if (rankedTopResources().length === 0) {
+        <p
+          class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
+          No monthly resource ranking data for the selected month and subscription filter.
+        </p>
+        } @else {
+        <ol class="grid gap-2 md:grid-cols-2">
+          @for (entry of rankedTopResources(); track entry.position) {
+          <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
+                <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
+                <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName
+                  ?? 'Unknown subscription' }}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency:
+                  'USD' : 'symbol' : '1.0-0' }}</p>
+                <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
+              </div>
             </div>
-            <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
-          </header>
 
-          @if (rankedTopResources().length === 0) {
-            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
-              No monthly resource ranking data for the selected month and subscription filter.
-            </p>
-          } @else {
-            <ol class="grid gap-2 md:grid-cols-2">
-              @for (entry of rankedTopResources(); track entry.position) {
-                <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
-                      <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
-                      <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName ?? 'Unknown subscription' }}</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-                      <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
-                    </div>
-                  </div>
-
-                  <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
-                    <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
-                  </div>
-                </li>
-              }
-            </ol>
-          }
-        </article>
-
-        <article class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
-          <header class="mb-3 flex items-center justify-between">
-            <div>
-              <h2 class="text-lg font-semibold">Top 5 Resources - Annual</h2>
-              <span class="text-xs text-[var(--color-text-muted)]">Top resources in selected year and current subscription filter.</span>
+            <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
+              <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
             </div>
-            <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceAnnualTotal() | currency: 'USD' : 'symbol' : '1.0-0' }}</span>
-          </header>
-
-          @if (rankedTopResourcesAnnual().length === 0) {
-            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
-              No annual resource ranking data for the selected year and subscription filter.
-            </p>
-          } @else {
-            <ol class="grid gap-2">
-              @for (entry of rankedTopResourcesAnnual(); track entry.position) {
-                <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
-                      <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
-                      <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName ?? 'Unknown subscription' }}</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency: 'USD' : 'symbol' : '1.0-0' }}</p>
-                      <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
-                    </div>
-                  </div>
-
-                  <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
-                    <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
-                  </div>
-                </li>
-              }
-            </ol>
+          </li>
           }
-        </article>
-      </section>
+        </ol>
+        }
+      </article>
+
+      <article
+        class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+        <header class="mb-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-semibold">Top 5 Resources - Annual</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">Top resources in selected year and current subscription
+              filter.</span>
+          </div>
+          <span class="text-xs text-[var(--color-text-muted)]">Total: {{ topResourceAnnualTotal() | currency: 'USD' :
+            'symbol' : '1.0-0' }}</span>
+        </header>
+
+        @if (rankedTopResourcesAnnual().length === 0) {
+        <p
+          class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">
+          No annual resource ranking data for the selected year and subscription filter.
+        </p>
+        } @else {
+        <ol class="grid gap-2">
+          @for (entry of rankedTopResourcesAnnual(); track entry.position) {
+          <li class="ranking-item rounded-lg border border-[var(--color-border)] p-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">#{{ entry.position }}</p>
+                <p class="resource-name text-sm font-medium">{{ entry.resource.resourceName ?? 'Unnamed resource' }}</p>
+                <p class="resource-meta text-[10px] text-[var(--color-text-muted)]">{{ entry.resource.subscriptionName
+                  ?? 'Unknown subscription' }}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-sm font-semibold text-[var(--color-primary)]">{{ entry.resource.billedCost | currency:
+                  'USD' : 'symbol' : '1.0-0' }}</p>
+                <p class="text-[10px] text-[var(--color-text-muted)]">{{ entry.sharePercent | number: '1.0-1' }}%</p>
+              </div>
+            </div>
+
+            <div class="ranking-track mt-2 h-1.5" aria-hidden="true">
+              <div class="ranking-bar" [style.width.%]="entry.widthPercent"></div>
+            </div>
+          </li>
+          }
+        </ol>
+        }
+      </article>
+    </section>
     }
   </section>
 </main>

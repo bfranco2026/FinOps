@@ -175,10 +175,41 @@
   white-space: nowrap;
 }
 
+/* Table month value centering and selected month highlight */
+.month-value {
+  text-align: center;
+}
+
+.table-selected-month-header {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.selected-month-cell {
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--color-primary) 60%, transparent);
+  border-right: 3px solid color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+
+.table-selected-month-header {
+  border-right: 3px solid color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+
 .year-chip:focus-visible,
 .ranking-item:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
   outline-offset: 2px;
+}
+
+/* Light colored cards for saving/extra states (very subtle, translucent) */
+.card-saving {
+  background: color-mix(in srgb, var(--color-nature) 8%, var(--color-panel));
+  border-color: color-mix(in srgb, var(--color-nature) 14%, var(--color-border));
+}
+
+.card-extra {
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--color-panel));
+  border-color: color-mix(in srgb, var(--color-danger) 14%, var(--color-border));
 }
 
 @media (prefers-reduced-motion: reduce) {
