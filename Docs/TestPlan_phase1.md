@@ -6,6 +6,9 @@
 > (`collect_azure_costs.py`) ponta a ponta, incluindo o **primeiro export real**
 > lido diretamente do Blob Storage (sem mocks).
 > Pré-requisito de leitura: [Implemntação_por_modulos.md](Implemntação_por_modulos.md) — Módulos 0 e 1.
+>
+> Continuidade: validações do Módulo 4 (classificação por categoria e endpoints dedicados)
+> estão consolidadas em [TestPlan_phase2.md](TestPlan_phase2.md).
 
 ---
 

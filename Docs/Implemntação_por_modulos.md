@@ -3,7 +3,7 @@
 > Documento validado e reorganizado em módulos, para evolução incremental.
 > Base: Export FOCUS → Blob Storage → Ingestão → SQL Server → API .NET 8 → Angular.
 > Autor: Bruno Franco — IT Specialist (SWM Brasil)
-> Status: Módulos 0 a 3 finalizados; fase de expansão iniciada.
+> Status: Módulos 0 a 4 finalizados; fase de expansão iniciada.
 
 ---
 
@@ -172,7 +172,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
     - Anual: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
   - Cache local de forecast no frontend e resiliência de carregamento para evitar que falha no forecast anual limpe o forecast mensal.
 
-> Política de baseline: os Módulos 0, 1, 2 e 3 estão considerados finalizados.
+> Política de baseline: os Módulos 0, 1, 2, 3 e 4 estão considerados finalizados.
 > A partir deste ponto, mudanças nesses módulos devem ser tratadas como
 > melhoria contínua ou como demanda derivada de módulos posteriores.
 
@@ -185,19 +185,42 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 - Publicação IIS validada para backend + frontend no mesmo artefato de site.
 - Plano detalhado de backfill histórico mensal criado em `Docs/Plano_Backfill_Historico_Mensal.md` para preencher 2025 e meses faltantes de 2026 sem interferir no pipeline automático futuro.
 
-### Módulo 4 — Dashboard Recursos por Categoria
-- Dashboard dedicado por categoria técnica, após o Dashboard Principal.
-- Escopo inicial:
+### Módulo 4 — Dashboard Recursos por Categoria ✅ FINALIZADO (V1)
+- Dashboard dedicado por categoria técnica, integrado ao contexto do Dashboard Principal.
+- Escopo entregue:
   - VMs e seus custos.
   - SQL Servers e seus custos.
   - Custos com backups (vault).
   - Custos com storage accounts.
   - Custos com application servers.
   - Custos com rede (firewall, bastion e correlatos).
-- Requisitos funcionais:
-  - Filtros por período e subscription sincronizados com o contexto global.
-  - Visualizações nativas no Angular (sem dependência de BI externo).
-  - Tabela + gráfico por categoria com drill-down para recursos.
+  - Categoria residual `Other` para itens fora do escopo funcional principal.
+- Backend entregue:
+  - View `cost.vw_ResourceCategoryCost` para classificação centralizada.
+  - Endpoints:
+    - `GET /api/v1/costs/by-resource-category`
+    - `GET /api/v1/costs/resources-by-category/{categoryCode}`
+  - Filtro `categoryCode` habilitado nos endpoints existentes de custos.
+- Frontend entregue:
+  - Filtros sincronizados por subscription, categoria, ano e mês.
+  - Persistência do estado de filtros via query params de URL (`year`, `month`, `sub`, `cat`).
+  - Tabela mensal por categoria com destaque de mês selecionado.
+  - Gráfico de tendência por categoria estabilizado para recarregamentos sucessivos.
+  - Top 10 recursos por categoria em layout premium padronizado com Main Cost.
+  - Otimização de performance: cache em memória e redução de chamadas repetidas.
+- Validação:
+  - Testes consolidados em `Docs/TestPlan_phase2.md`.
+
+#### Definition of Done — Módulo 4
+
+- [x] View `cost.vw_ResourceCategoryCost` criada e aplicada por migration.
+- [x] Classificação em 7 categorias principais validada com dados reais.
+- [x] Endpoints de categoria implementados e publicados.
+- [x] Filtro `categoryCode` aplicado em endpoints legados relevantes.
+- [x] Dashboard Angular com tabela, gráfico e Top 10 por categoria.
+- [x] Filtros sincronizados e persistidos em URL.
+- [x] Correção de comportamento de filtros encadeados (troca de categoria/mês).
+- [x] Performance otimizada com cache e redução de requests redundantes.
 
 ### Módulo 5 — Dashboard Advisor
 - Recomendações de economia (Advisor, RIs, Savings Plans, AHB).
@@ -230,7 +253,7 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 Fase 1 (Fundação)   : Módulo 0  + Módulo 1        → dado confiável no banco
 Fase 2 (Exposição)  : Módulo 2                     → API estável
 Fase 3 (Valor)      : Módulo 3                     → primeiro dashboard
-Fase 4 (Expansão)   : Módulos 4, 5, 6, 7          → análises ricas
+Fase 4 (Expansão)   : Módulos 5, 6, 7             → análises ricas
 Fase 5 (Operação)   : Módulos 8, 9, 10            → consulta, reports, admin
 Fase 6 (Mobilidade) : Módulo 11                   → app simplificado
 ```
@@ -297,8 +320,8 @@ Fase 6 (Mobilidade) : Módulo 11                   → app simplificado
 
 ## 🔜 Próximos passos imediatos
 
-1. Iniciar implementação do **Módulo 4 (Dashboard Recursos por Categoria)**.
-2. Definir contratos de API específicos para custo por categoria de recurso (VM, SQL, Backup, Storage, App, Rede).
-3. Adicionar filtros de período/subscription compartilhados entre Módulo 3 e Módulo 4.
-4. Planejar coleta complementar para o **Módulo 5 (Advisor)** com dataset dedicado.
-5. Priorizar melhorias de performance e UX nos Módulos 0–3 somente quando houver demanda dos módulos posteriores.
+1. Iniciar implementação do **Módulo 5 (Dashboard Advisor)**.
+2. Definir dataset complementar para recomendações (Advisor/Resource Graph) e contratos de API associados.
+3. Evoluir comparativos do **Módulo 6** (mês a mês e período customizado).
+4. Planejar governança de reservas do **Módulo 7** com cobertura e economia efetiva.
+5. Priorizar melhorias incrementais de UX/performance nos Módulos 3 e 4 conforme uso real.

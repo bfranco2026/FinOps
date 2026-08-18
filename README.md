@@ -8,7 +8,8 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 - Module 1 (Collection/ingestion): implemented and validated with operational runbook.
 - Module 2 (Backend API): implemented and expanded with Azure forecast endpoints and IIS publishing flow.
 - Module 3 (Main dashboard): implemented with Angular, ECharts, KPI cards, subscription filter, and forecast integration.
-- Module 4+ (Advanced dashboards and features): planned.
+- Module 4 (Category dashboard): implemented with category filters, chart, top resources, and URL state persistence.
+- Module 5+ (Advanced dashboards and features): planned.
 
 ## Repository Structure
 
@@ -21,7 +22,7 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 
 - Database: SQL Server
 - Backend: ASP.NET Core (.NET 8)
-- Frontend: Angular + TypeScript (planned/next phase)
+- Frontend: Angular + TypeScript (Modules 3 and 4 delivered)
 - Hosting: Windows Server + IIS
 - Authentication: Active Directory / Windows Authentication
 
@@ -29,9 +30,12 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 
 - Module implementation map: Docs/Implemntação_por_modulos.md
 - Phase 1 test plan: Docs/TestPlan_phase1.md
+- Phase 2 test plan: Docs/TestPlan_phase2.md
 - Data module guide: Data/AzureFinOps.Data-Modulo0/README.md
 - Collection module guide: Data/AzureFinOps.Collect-Modulo1/Readme.md
 - Backend module guide: Backend/README.md
+- Frontend module guide: Frontend/README.md
+- Category dashboard guide: Frontend/Docs/CATEGORY_DASHBOARD.md
 
 ## Build and Run
 
@@ -67,6 +71,14 @@ Frontend:
 	- Monthly: `Actual cost`, `Forecast end of month`, `Saving vs previous month`.
 	- Yearly: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
 - Added local caching for forecast API calls and isolated forecast endpoint failures so annual forecast failures do not clear monthly forecast data.
+- Delivered Category Dashboard (Module 4) with synchronized filters (subscription, category, month, year).
+- Added URL query parameter persistence for dashboard filter state (`year`, `month`, `sub`, `cat`) with restore on reload.
+- Fixed category filter lifecycle so users can switch categories repeatedly without lock-in.
+- Fixed month filter behavior to correctly refresh Top 10 resources for the selected billing period.
+- Stabilized category chart rendering (safe instance reuse, scheduled redraw, resize handling).
+- Standardized Category dashboard layout with Main Cost visual pattern (filter area, spacing, content width).
+- Upgraded "Top Resources by Category" to a premium Top 10 ranking style aligned with Main Cost cards.
+- Reduced repeated API calls by splitting data loading strategy and adding in-memory cache for yearly/category and top-resources queries.
 
 Validation:
 - `dotnet build` (Backend): passed.

@@ -103,6 +103,22 @@ As regras usam `ResourceType` como critério principal e `ServiceCategory`,
 `ServiceName` e `ChargeDescription` como fallback controlado para lidar com
 casos ambíguos do Azure Cost Management.
 
+### Resultado de validação (Phase 2)
+
+Distribuição validada para `billingPeriod=202608` (amostra consolidada):
+
+| CategoryCode | PercentOfTotal |
+|---|---:|
+| Storage | 31.51% |
+| Other | 20.33% |
+| Backup | 18.82% |
+| VirtualMachine | 15.49% |
+| Network | 11.20% |
+| SqlServer | 1.77% |
+| Application | 0.88% |
+
+Referência completa de validação: `Docs/TestPlan_phase2.md`.
+
 ## Como usar (ambiente já em uso — EF migrations)
 
 ```bash

@@ -2,6 +2,20 @@
 	Descrição:  Aplicativo Web para controle de Custos Azure
 	Desenvolvedor: Bruno Franco
 
+## Status de execução (2026-08)
+
+Entregue até o momento:
+
+- Módulo 0 (Fundação de dados) finalizado.
+- Módulo 1 (Coleta/ingestão) finalizado.
+- Módulo 2 (Backend API) finalizado.
+- Módulo 3 (Dashboard Main Cost) finalizado.
+- Módulo 4 (Dashboard por categoria) finalizado.
+
+Observação:
+
+- Os itens abaixo permanecem como visão de roadmap e backlog evolutivo.
+
 ## 🔑 Tecnologias Recomendadas
 
 ### 1. Front-end (UI/UX Premium)

@@ -1,4 +1,4 @@
-# AzureFinOps Frontend (Module 3)
+# AzureFinOps Frontend (Modules 3 and 4)
 
 ## Overview
 
@@ -9,6 +9,13 @@ Key points:
 - Tailwind-based styling with brand tokens.
 - ECharts for dashboard visualizations.
 - Same-origin runtime model with backend API under /api/v1.
+- Main Cost dashboard delivered (Module 3).
+- Category dashboard delivered (Module 4) with synchronized filters and URL state persistence.
+
+Main frontend routes:
+
+- `/` → Main Cost dashboard
+- `/category-dashboard` → Category dashboard
 
 ## Prerequisites (Build Machine)
 
