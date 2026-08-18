@@ -4,6 +4,14 @@ export interface CostQueryParameters {
   subscriptionName?: string;
   billingPeriod?: string;
   resourceType?: string;
+  categoryCode?: string;
+}
+
+export interface ResourceCategoryCost {
+  categoryCode: string;
+  categoryLabel: string;
+  billedCost: number;
+  monthStart?: string;
 }
 
 export interface MonthlyTrendPoint {

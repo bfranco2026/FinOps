@@ -1,0 +1,9 @@
+.page { padding: 20px; max-width: 1200px; margin: 0 auto; }
+.page-header h1 { margin: 0 0 12px 0; }
+.filters-bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+.filters-bar label { font-size:14px; color:var(--color-text); }
+.category-table table { width:100%; border-collapse:collapse }
+.category-table th, .category-table td { padding:6px 8px; border:1px solid var(--color-border); text-align:right }
+.category-table th:first-child, .category-table td:first-child { text-align:left }
+.chart-canvas { width:100%; }
+.top-resources-section { margin-top:18px }

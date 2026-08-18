@@ -1,0 +1,67 @@
+<section class="page">
+  <div class="page-header">
+    <h1>Dashboard — Por Categoria</h1>
+  </div>
+
+  <div class="filters-bar">
+    <label>
+      Subscription:
+      <select (change)="filters.subscription.set($any($event.target).value)">
+        <option value="">All</option>
+        <option>Production</option>
+        <option>Infrastructure</option>
+        <option>Dev/Test</option>
+      </select>
+    </label>
+
+    <label>
+      Category:
+      <select (change)="filters.category.set($any($event.target).value)">
+        <option value="">All</option>
+        <option value="VirtualMachine">VirtualMachine</option>
+        <option value="Storage">Storage</option>
+        <option value="Network">Network</option>
+      </select>
+    </label>
+
+    <label>
+      Year:
+      <select (change)="filters.year.set(Number($any($event.target).value))">
+        <option>{{ selectedYear() }}</option>
+      </select>
+    </label>
+
+    <label>
+      Month:
+      <select (change)="filters.monthKey.set($any($event.target).value)">
+        <option [value]="selectedMonthKey()">{{ selectedMonthKey() }}</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="category-table">
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th *ngFor="let m of months">{{ m }}</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of categoryTable()">
+          <td>{{ row.categoryLabel }}</td>
+          <td *ngFor="let v of months">{{ (row.billedCost / 12) | currency:'USD':'symbol':'1.0-0' }}</td>
+          <td>{{ row.billedCost | currency:'USD':'symbol':'1.0-0' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div #categoryChart class="chart-canvas" style="height:320px; margin-top:12px"></div>
+
+  <div class="top-resources-section">
+    <h2>Top recursos por categoria</h2>
+    <app-top-resources-list [categoryCode]="filters.category()" [take]="15" [items]="topResources()"></app-top-resources-list>
+  </div>
+</section>

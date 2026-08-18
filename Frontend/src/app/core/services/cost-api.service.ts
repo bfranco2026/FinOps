@@ -8,6 +8,7 @@ import {
   SubscriptionForecastCost,
   TopResourceCost,
   TopVirtualMachineCost,
+  ResourceCategoryCost,
 } from '../models/cost.models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +21,12 @@ export class CostApiService {
 
   getMonthlyTrend(query: CostQueryParameters): Observable<MonthlyTrendPoint[]> {
     return this.httpClient.get<MonthlyTrendPoint[]>(`${this.basePath}/monthly-trend`, {
+      params: this.createParams(query),
+    });
+  }
+
+  getByResourceCategory(query: CostQueryParameters): Observable<ResourceCategoryCost[]> {
+    return this.httpClient.get<ResourceCategoryCost[]>(`${this.basePath}/by-resource-category`, {
       params: this.createParams(query),
     });
   }
@@ -107,6 +114,10 @@ export class CostApiService {
 
     if (query.resourceType) {
       params = params.set('resourceType', query.resourceType);
+    }
+
+    if ((query as any).categoryCode) {
+      params = params.set('categoryCode', (query as any).categoryCode);
     }
 
     return params;

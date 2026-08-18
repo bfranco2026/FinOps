@@ -16,10 +16,14 @@
         <p class="text-base font-semibold md:text-lg">Cost Intelligence Hub</p>
       </div>
     </div>
+      <nav class="main-nav">
+        <a routerLink="/" class="nav-btn">Main Dashboard</a>
+        <a routerLink="/category-dashboard" class="nav-btn">Dashboard por Categoria</a>
+      </nav>
 
-    <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">
-      {{ currentThemeLabel() }}
-    </button>
+      <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">
+        {{ currentThemeLabel() }}
+      </button>
   </div>
 </header>
 
