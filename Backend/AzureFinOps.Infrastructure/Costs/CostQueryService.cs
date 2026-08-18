@@ -593,7 +593,6 @@ public class CostQueryService : ICostQueryService
               AND (@BillingPeriod IS NULL OR BillingPeriod = @BillingPeriod)
               AND (@ResourceType IS NULL OR ResourceType = @ResourceType)
                             AND (@CategoryCode IS NULL OR CategoryCode = @CategoryCode)
-              AND ResourceType LIKE '%virtualmachines%'
             GROUP BY ResourceId, ResourceName, ResourceGroup, SubscriptionName, BillingCurrency
             ORDER BY SUM(ISNULL(BilledCost, 0)) DESC, ResourceName;
             """;
@@ -865,6 +864,8 @@ public class CostQueryService : ICostQueryService
             dbParameter.Value = parameter.Value ?? DBNull.Value;
             command.Parameters.Add(dbParameter);
         }
+
+        
 
         var results = new List<T>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

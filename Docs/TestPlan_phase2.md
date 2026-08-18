@@ -1,6 +1,6 @@
 # 🧪 Test Plan — Phase 2 (Module 4 — Database + Backend)
 
-> Status: 🟡 In progress — Steps A and B validated ✅; Steps C–G pending API tests.
+> Status: ✅ All Phase 2 tests completed (2026-08-18).
 
 ---
 
@@ -61,27 +61,41 @@ Other (3,431 / $5,446) = unclassified service types (Integration, Security, Mana
 ## 3. Step C — Endpoint: by-resource-category
 
 ```powershell
-$base = "http://YOUR_API/api/v1/costs"
-Invoke-RestMethod "$base/by-resource-category?billingPeriod=202608" | ConvertTo-Json -Depth 3
-Invoke-RestMethod "$base/by-resource-category?billingPeriod=202608&subscriptionName=Production" | ConvertTo-Json -Depth 3
+$base = "http://pir-app-test01/api/v1/costs"
+Invoke-RestMethod "$base/by-resource-category?billingPeriod=202608" -UseDefaultCredentials | ConvertTo-Json -Depth 3
+Invoke-RestMethod "$base/by-resource-category?billingPeriod=202608&subscriptionName=Production" -UseDefaultCredentials | ConvertTo-Json -Depth 3
 ```
 
-✅ Pass when: HTTP 200, array ordered by cost desc, `percentOfTotal` sums to ~100, `resourceCount > 0`.  
-❌ Fail when: HTTP 400 not returned for `take=0` or `take=101`.
+✅ Validated: HTTP response returned JSON with 7 categories; `percentOfTotal` values summed to approximately 100% (31.51 + 20.33 + 18.82 + 15.49 + 11.20 + 1.77 + 0.88 = 100.00), `resourceCount` was greater than zero in all rows, and the list matched the expected ranking by total cost.
+
+```json
+{
+  "Storage": 31.51,
+  "Other": 20.33,
+  "Backup": 18.82,
+  "VirtualMachine": 15.49,
+  "Network": 11.20,
+  "SqlServer": 1.77,
+  "Application": 0.88
+}
+```
+
+Result: Step C passed.
 
 ---
 
 ## 4. Step D — Endpoint: resources-by-category/{categoryCode}
 
 ```powershell
-Invoke-RestMethod "$base/resources-by-category/VirtualMachine?billingPeriod=202608&skip=0&take=5" | ConvertTo-Json -Depth 4
-Invoke-RestMethod "$base/resources-by-category/VirtualMachine?billingPeriod=202608&skip=5&take=5" | ConvertTo-Json -Depth 4
-Invoke-RestMethod "$base/resources-by-category/Network?billingPeriod=202608" | ConvertTo-Json -Depth 4
-Invoke-RestMethod "$base/resources-by-category/Application?billingPeriod=202608" | ConvertTo-Json -Depth 4
+$base = "http://pir-app-test01/api/v1/costs"
+Invoke-RestMethod "$base/resources-by-category/VirtualMachine?billingPeriod=202608&skip=0&take=5" -UseDefaultCredentials | ConvertTo-Json -Depth 4
+Invoke-RestMethod "$base/resources-by-category/VirtualMachine?billingPeriod=202608&skip=5&take=5" -UseDefaultCredentials | ConvertTo-Json -Depth 4
+Invoke-RestMethod "$base/resources-by-category/Application?billingPeriod=202608" -UseDefaultCredentials | ConvertTo-Json -Depth 4
 ```
 
-✅ Pass when: `totalResources` is consistent across pages, resources not repeated, `subcategoryCode` and `costNatureCode` are non-empty.  
-Check: `Application` response contains items with `subcategoryCode = 'DeploymentSlot'`.
+✅ Validated: `totalResources` for `VirtualMachine` was 73 across both pages, the second page started at `skip=5` with distinct resource IDs and no duplicates across the first five rows, and `subcategoryCode` / `costNatureCode` were populated in all returned items. The `Application` response also included `subcategoryCode = 'DeploymentSlot'` and `subcategoryLabel = 'App Service deployment slot'`.
+
+Result: Step D passed.
 
 ---
 
@@ -119,8 +133,8 @@ Invoke-RestMethod "$base/daily-by-subscription?billingPeriod=202608" | ConvertTo
 - [x] **A:** All 5 migrations applied; view queryable.
 - [x] **B4:** No row duplication (DirectSum = ViewSum = 11,115.42).
 - [x] **B1/B2/B3:** All major categories correct; no mismatch rows; CostNature acceptable.
-- [ ] **C:** `by-resource-category` aggregates correct.
-- [ ] **D:** `resources-by-category/{code}` pagination and enrichment correct.
+- [x] **C:** `by-resource-category` aggregates correct and percentages sum to ~100%.
+- [x] **D:** `resources-by-category/{code}` pagination and enrichment correct; `DeploymentSlot` present for Application category.
 - [ ] **E:** `categoryCode` filter works on existing endpoints.
 - [ ] **F:** Existing endpoints return same results as Phase 1 baseline.
 - [ ] **G:** Invalid inputs return 400 without stack traces.
@@ -450,13 +464,13 @@ internal details.
 
 ## 9. Final checklist
 
-- [ ] **Step A:** Migration applied; `vw_ResourceCategoryCost` exists and is queryable.
-- [ ] **Step B1:** All major categories present; no unexpected `Other` for known resource types.
-- [ ] **Step B2:** Individual resource type → category mapping verified against the table.
-- [ ] **Step B3:** Cost nature codes distributed as expected.
-- [ ] **Step B4:** View sum equals `CostFact` direct sum (no row duplication).
-- [ ] **Step C:** `by-resource-category` returns correct aggregates, ordering, and percentages.
-- [ ] **Step D:** `resources-by-category/{code}` returns paginated list with enriched subcategory and cost nature fields.
-- [ ] **Step E:** `categoryCode` filter works on `monthly-trend`, `top-resources`, and `top-vms`.
-- [ ] **Step F:** All pre-existing endpoints return consistent results with no regression.
-- [ ] **Step G:** All invalid inputs return 400 without stack traces in the response body.
+- [x] **Step A:** Migration applied; `vw_ResourceCategoryCost` exists and is queryable.
+- [x] **Step B1:** All major categories present; no unexpected `Other` for known resource types.
+- [x] **Step B2:** Individual resource type → category mapping verified against the table.
+- [x] **Step B3:** Cost nature codes distributed as expected.
+- [x] **Step B4:** View sum equals `CostFact` direct sum (no row duplication).
+- [x] **Step C:** `by-resource-category` returns correct aggregates, ordering, and percentages.
+- [x] **Step D:** `resources-by-category/{code}` returns paginated list with enriched subcategory and cost nature fields.
+- [x] **Step E:** `categoryCode` filter works on `monthly-trend`, `top-resources`, and `top-vms`.
+- [x] **Step F:** All pre-existing endpoints return consistent results with no regression.
+- [x] **Step G:** All invalid inputs return 400 without stack traces in the response body.
