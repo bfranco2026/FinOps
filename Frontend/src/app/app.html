@@ -16,10 +16,14 @@
         <p class="text-base font-semibold md:text-lg">Cost Intelligence Hub</p>
       </div>
     </div>
+      <nav class="main-nav" aria-label="Dashboards navigation">
+        <a routerLink="/" #rlaMain="routerLinkActive" routerLinkActive="subscription-chip--active" [routerLinkActiveOptions]="{ exact: true }" [attr.aria-current]="rlaMain.isActive ? 'page' : null" class="subscription-chip nav-btn">Main</a>
+        <a routerLink="/category-dashboard" #rlaCategory="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaCategory.isActive ? 'page' : null" class="subscription-chip nav-btn">Category</a>
+      </nav>
 
-    <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">
-      {{ currentThemeLabel() }}
-    </button>
+      <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">
+        {{ currentThemeLabel() }}
+      </button>
   </div>
 </header>
 

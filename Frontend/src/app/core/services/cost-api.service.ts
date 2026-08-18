@@ -8,6 +8,7 @@ import {
   SubscriptionForecastCost,
   TopResourceCost,
   TopVirtualMachineCost,
+  ResourceCategoryCost,
 } from '../models/cost.models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +21,12 @@ export class CostApiService {
 
   getMonthlyTrend(query: CostQueryParameters): Observable<MonthlyTrendPoint[]> {
     return this.httpClient.get<MonthlyTrendPoint[]>(`${this.basePath}/monthly-trend`, {
+      params: this.createParams(query),
+    });
+  }
+
+  getByResourceCategory(query: CostQueryParameters): Observable<ResourceCategoryCost[]> {
+    return this.httpClient.get<ResourceCategoryCost[]>(`${this.basePath}/by-resource-category`, {
       params: this.createParams(query),
     });
   }
@@ -37,8 +44,11 @@ export class CostApiService {
     });
   }
 
-  getTopResources(query: CostQueryParameters, take = 15): Observable<TopResourceCost[]> {
-    const params = this.createParams(query).set('take', String(take));
+  getTopResources(query: CostQueryParameters, take = 15, skip = 0): Observable<TopResourceCost[]> {
+    let params = this.createParams(query).set('take', String(take));
+    if (skip && Number(skip) > 0) {
+      params = params.set('skip', String(skip));
+    }
     return this.httpClient.get<TopResourceCost[]>(`${this.basePath}/top-resources`, { params });
   }
 
@@ -107,6 +117,10 @@ export class CostApiService {
 
     if (query.resourceType) {
       params = params.set('resourceType', query.resourceType);
+    }
+
+    if ((query as any).categoryCode) {
+      params = params.set('categoryCode', (query as any).categoryCode);
     }
 
     return params;

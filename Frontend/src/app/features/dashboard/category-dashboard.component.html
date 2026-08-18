@@ -1,0 +1,95 @@
+<section class="page">
+  <div class="page-header">
+    <h1>Dashboard — Por Categoria</h1>
+  </div>
+
+  <div class="filters-bar">
+    <label>
+      Subscription:
+      <select class="input-field" (change)="filters.subscription.set($any($event.target).value)">
+        <option value="">All</option>
+        <option>Production</option>
+        <option>Infrastructure</option>
+        <option>Dev/Test</option>
+      </select>
+    </label>
+
+    <label>
+      Category:
+      <select class="input-field" (change)="filters.category.set($any($event.target).value)">
+        <option value="">All</option>
+        <option value="VirtualMachine">VirtualMachine</option>
+        <option value="Storage">Storage</option>
+        <option value="Network">Network</option>
+      </select>
+    </label>
+
+    <label>
+      Year:
+      <select class="year-chip" (change)="filters.year.set(+$any($event.target).value)">
+        <option>{{ selectedYear() }}</option>
+      </select>
+    </label>
+
+    <label>
+      Month:
+      <select class="input-field" (change)="filters.monthKey.set($any($event.target).value)">
+        <option [value]="selectedMonthKey()">{{ selectedMonthKey() }}</option>
+      </select>
+    </label>
+  </div>
+
+  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+    <header class="mb-3 flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Monthly Cost by Category</h2>
+        <span class="text-xs text-[var(--color-text-muted)]">Aggregated billed cost grouped by resource category.</span>
+      </div>
+    </header>
+
+    <div class="overflow-x-auto">
+      <div *ngIf="loading()" class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-muted)]">Loading category data...</div>
+      <div *ngIf="!loading()" class="debug text-xs text-[var(--color-text-muted)] mb-2">Query: {{ lastQuery() | json }}</div>
+      <table class="min-w-full border-separate border-spacing-y-2 text-sm">
+        <thead>
+          <tr>
+            <th class="text-left text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Category</th>
+            <th *ngFor="let m of months" class="text-center text-xs uppercase tracking-wide text-[var(--color-text-muted)]">{{ m }}</th>
+            <th class="text-right text-xs uppercase tracking-wide text-[var(--color-text-muted)]">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="categoryTable().length === 0" class="rounded-xl bg-[var(--color-panel)]">
+            <td class="px-3 py-6 text-center text-[var(--color-text-muted)]" colspan="14">No category data for the selected filters.</td>
+          </tr>
+          <tr *ngFor="let row of categoryTable()" class="rounded-xl bg-[var(--color-surface-alt)]">
+            <td class="sticky left-0 z-10 rounded-l-xl bg-[var(--color-surface-alt)] px-3 py-2 font-medium">{{ row.categoryLabel }}</td>
+            <td *ngFor="let v of months" class="px-3 py-2 text-center month-value">{{ (row.billedCost / 12) | currency:'USD':'symbol':'1.0-0' }}</td>
+            <td class="rounded-r-xl px-3 py-2 text-right font-semibold">{{ row.billedCost | currency:'USD':'symbol':'1.0-0' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+    <header class="mb-3">
+      <div>
+        <h2 class="text-lg font-semibold">Category Cost Trend</h2>
+        <span class="text-xs text-[var(--color-text-muted)]">Monthly trend by category (approximation).</span>
+      </div>
+    </header>
+    <div #categoryChart class="h-[320px] w-full" role="img" aria-label="Category bar chart"></div>
+  </section>
+
+  <section class="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-4 shadow-[var(--shadow-soft)]">
+    <header class="mb-3 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-semibold">Top recursos por categoria</h2>
+        <span class="text-xs text-[var(--color-text-muted)]">Top resources ranked for the selected month and filters.</span>
+      </div>
+      <span class="text-xs text-[var(--color-text-muted)]">Total: --</span>
+    </header>
+    <app-top-resources-list [categoryCode]="filters.category()" [take]="15" [items]="topResources()"></app-top-resources-list>
+  </section>
+</section>
