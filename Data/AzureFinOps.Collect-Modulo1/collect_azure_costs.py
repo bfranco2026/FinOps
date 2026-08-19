@@ -25,7 +25,9 @@ import re
 import sys
 import json
 import gzip
+from decimal import Decimal, InvalidOperation
 import urllib.error
+import urllib.parse
 import urllib.request
 import hashlib
 import logging
@@ -55,11 +57,16 @@ EXPORT_DIRECTORY    = os.getenv("AZURE_EXPORT_DIRECTORY", "focus")   # pasta do 
 SQL_CONN_STR        = os.getenv("SQL_CONNECTION_STRING")       # ODBC connection string
 STAGING_TABLE       = "cost.Focus_Staging"
 INVENTORY_TABLE     = "cost.AzureInventory"
+RETAIL_PRICE_TABLE  = "cost.AzureRetailPrice"
 
 BATCH_SIZE          = int(os.getenv("BATCH_SIZE", "5000"))
 RESOURCE_GRAPH_SCOPE = os.getenv("AZURE_RESOURCE_GRAPH_SCOPE", "/subscriptions")
 RESOURCE_GRAPH_SUBSCRIPTIONS = os.getenv("AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS", "")
 RESOURCE_GRAPH_BATCH_SIZE = int(os.getenv("RESOURCE_GRAPH_BATCH_SIZE", "1000"))
+RETAIL_PRICES_ENABLED = os.getenv("RETAIL_PRICES_ENABLED", "1") == "1"
+RETAIL_PRICES_CURRENCY = os.getenv("RETAIL_PRICES_CURRENCY", "USD")
+RETAIL_PRICES_PAGE_SIZE = int(os.getenv("RETAIL_PRICES_PAGE_SIZE", "1000"))
+RETAIL_PRICES_API_URL = "https://prices.azure.com/api/retail/prices"
 
 # Colunas FOCUS que queremos persistir no staging (subset pratico).
 # Se o export trouxer nomes ligeiramente diferentes por versao, o mapeamento
@@ -583,6 +590,239 @@ def sync_resource_inventory(conn):
     return total
 
 
+def build_retail_prices_url(skip: int = 0) -> str:
+    filter_expression = "serviceFamily eq 'Compute' and serviceName eq 'Virtual Machines' and type eq 'Consumption'"
+    query_string = urllib.parse.urlencode({
+        "$filter": filter_expression,
+        "currencyCode": RETAIL_PRICES_CURRENCY,
+        "$top": RETAIL_PRICES_PAGE_SIZE,
+        "$skip": skip,
+    })
+    return f"{RETAIL_PRICES_API_URL}?{query_string}"
+
+
+def fetch_retail_price_rows() -> List[dict]:
+    rows: List[dict] = []
+    page_count = 0
+    skip = 0
+
+    while True:
+        page_url = build_retail_prices_url(skip)
+        req = urllib.request.Request(page_url, method="GET")
+        with urllib.request.urlopen(req, timeout=120) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+
+        items = payload.get("Items") or payload.get("items") or []
+        if not items:
+            break
+
+        rows.extend(items)
+        page_count += 1
+
+        if len(items) < RETAIL_PRICES_PAGE_SIZE:
+            break
+
+        skip += RETAIL_PRICES_PAGE_SIZE
+
+    log.info("Retail Prices API pages fetched: %d (rows=%d).", page_count, len(rows))
+    return rows
+
+
+def parse_decimal_or_zero(value) -> Decimal:
+    if value is None or value == "":
+        return Decimal("0")
+
+    try:
+        return Decimal(str(value))
+    except InvalidOperation:
+        return Decimal("0")
+
+
+def normalize_region_key(value: str | None) -> str:
+    if not value:
+        return ""
+
+    normalized = "".join(ch for ch in str(value).lower() if ch.isalnum())
+    return normalized
+
+
+def normalize_sku_key(value: str | None) -> str:
+    if not value:
+        return ""
+
+    normalized = "".join(ch for ch in str(value).lower() if ch.isalnum())
+    return normalized
+
+
+def truncate_text(value, max_len: int):
+    if value is None:
+        return None
+
+    text = str(value)
+    if len(text) <= max_len:
+        return text
+
+    return text[:max_len]
+
+
+def get_inventory_vm_key_filter(conn) -> set[tuple[str, str]]:
+    cur = conn.cursor()
+    cur.execute(
+        f"""
+SELECT DISTINCT Location, Sku
+FROM {INVENTORY_TABLE}
+WHERE ResourceType = 'Microsoft.Compute/virtualMachines'
+  AND Location IS NOT NULL
+  AND Sku IS NOT NULL
+  AND LTRIM(RTRIM(Location)) <> ''
+  AND LTRIM(RTRIM(Sku)) <> ''
+"""
+    )
+
+    allowed: set[tuple[str, str]] = set()
+    for location, sku in cur.fetchall():
+        region_key = normalize_region_key(location)
+        sku_key = normalize_sku_key(sku)
+        if region_key and sku_key:
+            allowed.add((region_key, sku_key))
+
+    return allowed
+
+
+def normalize_retail_rows(rows: List[dict], allowed_vm_keys: set[tuple[str, str]] | None = None) -> pd.DataFrame:
+    if not rows:
+        return pd.DataFrame(columns=[
+            "SnapshotDateUtc", "EffectiveStartDate", "CurrencyCode", "ServiceFamily", "ServiceName", "Type",
+            "ArmRegionName", "ArmSkuName", "ProductName", "MeterName", "UnitOfMeasure",
+            "UnitPrice", "RetailPrice", "IsPrimaryMeterRegion",
+        ])
+
+    snapshot_date_utc = datetime.now(timezone.utc).isoformat()
+    normalized_rows = []
+
+    for row in rows:
+        price_type = str(row.get("type") or "").strip()
+        if price_type.lower() != "consumption":
+            continue
+
+        arm_region_name = str(row.get("armRegionName") or "").strip()
+        arm_sku_name = str(row.get("armSkuName") or "").strip()
+        product_name = str(row.get("productName") or "").strip()
+        meter_name = str(row.get("meterName") or "").strip()
+
+        if not arm_region_name or not arm_sku_name:
+            continue
+
+        if allowed_vm_keys:
+            key = (normalize_region_key(arm_region_name), normalize_sku_key(arm_sku_name))
+            if key not in allowed_vm_keys:
+                continue
+
+        searchable_name = f"{product_name} {meter_name}".lower()
+        if "spot" in searchable_name:
+            continue
+
+        unit_price = parse_decimal_or_zero(row.get("unitPrice") or row.get("retailPrice"))
+        retail_price = parse_decimal_or_zero(row.get("retailPrice") or row.get("unitPrice"))
+        if unit_price <= 0 and retail_price <= 0:
+            continue
+
+        normalized_rows.append({
+            "SnapshotDateUtc": snapshot_date_utc,
+            "EffectiveStartDate": row.get("effectiveStartDate"),
+            "CurrencyCode": str(row.get("currencyCode") or RETAIL_PRICES_CURRENCY),
+            "ServiceFamily": row.get("serviceFamily"),
+            "ServiceName": row.get("serviceName"),
+            "Type": price_type,
+            "ArmRegionName": arm_region_name,
+            "ArmSkuName": arm_sku_name,
+            "ProductName": product_name,
+            "MeterName": meter_name,
+            "UnitOfMeasure": row.get("unitOfMeasure"),
+            "UnitPrice": float(unit_price),
+            "RetailPrice": float(retail_price),
+            "IsPrimaryMeterRegion": bool(row.get("isPrimaryMeterRegion") is True),
+        })
+
+    df = pd.DataFrame(normalized_rows)
+    if df.empty:
+        return df
+
+    # Keep payload aligned with SQL column sizes to avoid ODBC truncation errors.
+    text_max_lengths = {
+        "CurrencyCode": 16,
+        "ServiceFamily": 128,
+        "ServiceName": 256,
+        "Type": 64,
+        "ArmRegionName": 128,
+        "ArmSkuName": 256,
+        "ProductName": 512,
+        "MeterName": 512,
+        "UnitOfMeasure": 128,
+    }
+    for col, max_len in text_max_lengths.items():
+        if col in df.columns:
+            df[col] = df[col].apply(lambda value: truncate_text(value, max_len))
+
+    return df
+
+
+def bulk_replace_retail_prices(conn, df: pd.DataFrame) -> int:
+    if df.empty:
+        return 0
+
+    cur = conn.cursor()
+    # fast_executemany may infer narrow buffers from early rows and fail with
+    # "String data, right truncation" on later wider rows.
+    cur.fast_executemany = False
+
+    cur.execute(
+        f"DELETE FROM {RETAIL_PRICE_TABLE} WHERE CONVERT(date, SnapshotDateUtc) = CONVERT(date, SYSUTCDATETIME())"
+    )
+
+    cols = [
+        "SnapshotDateUtc", "EffectiveStartDate", "CurrencyCode", "ServiceFamily", "ServiceName", "Type",
+        "ArmRegionName", "ArmSkuName", "ProductName", "MeterName", "UnitOfMeasure",
+        "UnitPrice", "RetailPrice", "IsPrimaryMeterRegion",
+    ]
+    placeholders = ", ".join("?" for _ in cols)
+    col_list = ", ".join(cols)
+    sql = f"INSERT INTO {RETAIL_PRICE_TABLE} ({col_list}) VALUES ({placeholders})"
+
+    normalized = df[cols].astype(object).where(pd.notnull(df[cols]), None)
+    records = normalized.itertuples(index=False, name=None)
+
+    batch = []
+    total = 0
+    for rec in records:
+        batch.append(rec)
+        if len(batch) >= BATCH_SIZE:
+            cur.executemany(sql, batch)
+            total += len(batch)
+            batch = []
+    if batch:
+        cur.executemany(sql, batch)
+        total += len(batch)
+
+    conn.commit()
+    return total
+
+
+def sync_retail_prices(conn) -> int:
+    if not RETAIL_PRICES_ENABLED:
+        log.info("Retail price sync skipped (RETAIL_PRICES_ENABLED=0).")
+        return 0
+
+    log.info("Iniciando coleta de Retail Prices API para Virtual Machines (currency=%s).", RETAIL_PRICES_CURRENCY)
+    rows = fetch_retail_price_rows()
+    allowed_vm_keys = get_inventory_vm_key_filter(conn)
+    log.info("Filtro de retail por inventario VM: %d chave(s) region+sku.", len(allowed_vm_keys))
+    df = normalize_retail_rows(rows, allowed_vm_keys)
+    total = bulk_replace_retail_prices(conn, df)
+    log.info("Retail prices sincronizados: %d linha(s).", total)
+    return total
+
+
 def find_manifests(container_client, directory: str):
     """Retorna todos os manifest.json encontrados no prefixo, ordenados por data."""
     manifests = []
@@ -786,6 +1026,8 @@ def main():
         blobs_error = 0
         rows_total = 0
         inventory_error = 0
+        retail_error = 0
+        retail_rows = 0
         errors: List[Tuple[str, str]] = []
 
         for manifest_path in manifest_paths:
@@ -875,9 +1117,18 @@ def main():
             inventory_error += 1
             errors.append(("AzureResourceGraph", err_msg))
 
+        try:
+            retail_rows = sync_retail_prices(conn)
+            log.info("Resumo do retail pricing: rows=%d", retail_rows)
+        except Exception as ex:  # noqa: BLE001
+            err_msg = f"{type(ex).__name__}: {str(ex)}"
+            log.error("Falha na coleta de retail pricing: %s", err_msg)
+            retail_error += 1
+            errors.append(("AzureRetailPriceApi", err_msg))
+
         duration = datetime.now(timezone.utc) - started_at
         log.info(
-            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, rows=%d, duracao=%s",
+            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, retailError=%d, retailRows=%d, rows=%d, duracao=%s",
             manifests_total,
             manifests_with_parts,
             manifests_without_parts,
@@ -886,18 +1137,21 @@ def main():
             blobs_skipped,
             blobs_error,
             inventory_error,
+            retail_error,
+            retail_rows,
             rows_total,
             str(duration).split(".")[0],
         )
 
-        if blobs_error > 0 or inventory_error > 0:
+        if blobs_error > 0 or inventory_error > 0 or retail_error > 0:
             log.warning("Erros na execucao (%d):", len(errors))
             for idx, (blob_path, err_msg) in enumerate(errors, start=1):
                 log.warning("  %d) %s -> %s", idx, blob_path, err_msg)
             log.warning(
-                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d",
+                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d retailErrors=%d",
                 blobs_error,
                 inventory_error,
+                retail_error,
             )
             sys.exit(2)
         else:

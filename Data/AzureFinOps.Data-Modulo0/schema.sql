@@ -2944,3 +2944,72 @@ GO
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819200237_AddAzureRetailPriceSnapshot'
+)
+BEGIN
+    CREATE TABLE [cost].[AzureRetailPrice] (
+        [RetailPriceId] bigint NOT NULL IDENTITY,
+        [SnapshotDateUtc] datetime2(3) NOT NULL,
+        [EffectiveStartDate] datetime2(3) NULL,
+        [CurrencyCode] nvarchar(16) NOT NULL DEFAULT N'USD',
+        [ServiceFamily] nvarchar(128) NULL,
+        [ServiceName] nvarchar(256) NULL,
+        [Type] nvarchar(64) NULL,
+        [ArmRegionName] nvarchar(128) NULL,
+        [ArmSkuName] nvarchar(256) NULL,
+        [ProductName] nvarchar(512) NULL,
+        [MeterName] nvarchar(512) NULL,
+        [UnitOfMeasure] nvarchar(128) NULL,
+        [UnitPrice] decimal(18,8) NOT NULL,
+        [RetailPrice] decimal(18,8) NOT NULL,
+        [IsPrimaryMeterRegion] bit NOT NULL,
+        CONSTRAINT [PK_AzureRetailPrice] PRIMARY KEY ([RetailPriceId])
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819200237_AddAzureRetailPriceSnapshot'
+)
+BEGIN
+    CREATE INDEX [IX_AzureRetailPrice_RegionSku] ON [cost].[AzureRetailPrice] ([ArmRegionName], [ArmSkuName]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819200237_AddAzureRetailPriceSnapshot'
+)
+BEGIN
+    CREATE INDEX [IX_AzureRetailPrice_SnapshotDateUtc] ON [cost].[AzureRetailPrice] ([SnapshotDateUtc]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819200237_AddAzureRetailPriceSnapshot'
+)
+BEGIN
+    CREATE INDEX [IX_AzureRetailPrice_TypeCurrency] ON [cost].[AzureRetailPrice] ([Type], [CurrencyCode]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819200237_AddAzureRetailPriceSnapshot'
+)
+BEGIN
+    INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20260819200237_AddAzureRetailPriceSnapshot', N'8.0.30');
+END;
+GO
+
+COMMIT;
+GO
+

@@ -18,6 +18,8 @@ public class AdvisorQueryService : IAdvisorQueryService
 
     private readonly AzureFinOpsDbContext _dbContext;
 
+    private sealed record RetailVmPriceBaseline(decimal BaseUnitPrice, decimal WindowsUnitPrice);
+
     public AdvisorQueryService(AzureFinOpsDbContext dbContext)
     {
         _dbContext = dbContext;
@@ -39,6 +41,8 @@ public class AdvisorQueryService : IAdvisorQueryService
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
+        var retailVmPriceLookup = await BuildRetailVmPriceLookupAsync(cancellationToken);
+
         var inventoryLookup = inventoryRows
             .Where(x => !string.IsNullOrWhiteSpace(x.ResourceId))
             .GroupBy(x => NormalizeKey(x.ResourceId))
@@ -53,7 +57,7 @@ public class AdvisorQueryService : IAdvisorQueryService
         var resourceRows = costRows
             .Where(x => !string.IsNullOrWhiteSpace(x.ResourceId))
             .GroupBy(x => NormalizeKey(x.ResourceId))
-            .Select(group => BuildResourceRow(group, inventoryLookup, sqlVmLookupByVmId))
+            .Select(group => BuildResourceRow(group, inventoryLookup, sqlVmLookupByVmId, retailVmPriceLookup))
             .Where(row => row is not null)
             .Select(row => row!)
             .Where(row => EligibleFamilies.Contains(row.ResourceFamily, StringComparer.OrdinalIgnoreCase))
@@ -110,7 +114,8 @@ public class AdvisorQueryService : IAdvisorQueryService
     private static HybridBenefitResourceDto? BuildResourceRow(
         IGrouping<string, CostFact> group,
         IReadOnlyDictionary<string, AzureInventory> inventoryLookup,
-        IReadOnlyDictionary<string, AzureInventory> sqlVmLookupByVmId)
+        IReadOnlyDictionary<string, AzureInventory> sqlVmLookupByVmId,
+        IReadOnlyDictionary<string, RetailVmPriceBaseline> retailVmPriceLookup)
     {
         var first = group.First();
         inventoryLookup.TryGetValue(group.Key, out var inventory);
@@ -128,6 +133,19 @@ public class AdvisorQueryService : IAdvisorQueryService
         var hybridBenefitEnabled = ResolveHybridBenefitEnabled(resourceFamily, inventory?.LicenseType, inventory?.HybridBenefitEnabled ?? false);
         var currentCost = RoundMoney(group.Sum(row => row.EffectiveCost ?? row.BilledCost ?? 0m));
         var estimatedCostWithoutAhbRaw = group.Sum(row => row.ListCost ?? row.EffectiveCost ?? row.BilledCost ?? 0m);
+        var retailEstimatedCostWithoutAhb = ResolveRetailEstimatedCostWithoutAhb(
+            resourceFamily,
+            hybridBenefitEnabled,
+            currentCost,
+            inventory?.Sku,
+            inventory?.Location ?? first.RegionName,
+            retailVmPriceLookup);
+
+        if (retailEstimatedCostWithoutAhb.HasValue)
+        {
+            estimatedCostWithoutAhbRaw = Math.Max(estimatedCostWithoutAhbRaw, retailEstimatedCostWithoutAhb.Value);
+        }
+
         // Keep a coherent no-AHB baseline: it cannot be lower than observed effective cost.
         var estimatedCostWithoutAhb = RoundMoney(Math.Max(estimatedCostWithoutAhbRaw, currentCost));
         var savings = RoundMoney(Math.Max(estimatedCostWithoutAhb - currentCost, 0m));
@@ -159,6 +177,134 @@ public class AdvisorQueryService : IAdvisorQueryService
             recommendationScore,
             recommendationLabel,
             inventory?.LastInventoryDateUtc);
+    }
+
+    private async Task<IReadOnlyDictionary<string, RetailVmPriceBaseline>> BuildRetailVmPriceLookupAsync(CancellationToken cancellationToken)
+    {
+        var latestSnapshot = await _dbContext.AzureRetailPrices
+            .AsNoTracking()
+            .OrderByDescending(x => x.SnapshotDateUtc)
+            .Select(x => (DateTime?)x.SnapshotDateUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!latestSnapshot.HasValue)
+        {
+            return new Dictionary<string, RetailVmPriceBaseline>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var snapshotDate = latestSnapshot.Value.Date;
+
+        var retailRows = await _dbContext.AzureRetailPrices
+            .AsNoTracking()
+            .Where(x => x.SnapshotDateUtc.Date == snapshotDate)
+            .Where(x => x.Type == "Consumption")
+            .Where(x => x.CurrencyCode == "USD")
+            .Where(x => !string.IsNullOrWhiteSpace(x.ArmRegionName) && !string.IsNullOrWhiteSpace(x.ArmSkuName))
+            .Where(x => x.UnitPrice > 0)
+            .ToListAsync(cancellationToken);
+
+        return retailRows
+            .GroupBy(x => BuildRetailLookupKey(x.ArmRegionName, x.ArmSkuName))
+            .Select(group =>
+            {
+                var windowsPrice = group
+                    .Where(x => IsWindowsRetailRow(x.ProductName, x.MeterName))
+                    .OrderByDescending(x => x.IsPrimaryMeterRegion)
+                    .ThenByDescending(x => x.EffectiveStartDate)
+                    .Select(x => x.UnitPrice)
+                    .FirstOrDefault();
+
+                var basePrice = group
+                    .Where(x => !IsWindowsRetailRow(x.ProductName, x.MeterName))
+                    .OrderByDescending(x => x.IsPrimaryMeterRegion)
+                    .ThenByDescending(x => x.EffectiveStartDate)
+                    .Select(x => x.UnitPrice)
+                    .FirstOrDefault();
+
+                return new
+                {
+                    Key = group.Key,
+                    BaseUnitPrice = basePrice,
+                    WindowsUnitPrice = windowsPrice,
+                };
+            })
+            .Where(x => x.BaseUnitPrice > 0 && x.WindowsUnitPrice > x.BaseUnitPrice)
+            .ToDictionary(
+                x => x.Key,
+                x => new RetailVmPriceBaseline(x.BaseUnitPrice, x.WindowsUnitPrice),
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static decimal? ResolveRetailEstimatedCostWithoutAhb(
+        string resourceFamily,
+        bool hybridBenefitEnabled,
+        decimal currentCost,
+        string? sku,
+        string? region,
+        IReadOnlyDictionary<string, RetailVmPriceBaseline> retailVmPriceLookup)
+    {
+        if (!hybridBenefitEnabled || currentCost <= 0)
+        {
+            return null;
+        }
+
+        if (!string.Equals(resourceFamily, "Windows VM", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var key = BuildRetailLookupKey(region, sku);
+        if (string.IsNullOrWhiteSpace(key) || !retailVmPriceLookup.TryGetValue(key, out var baseline))
+        {
+            return null;
+        }
+
+        if (baseline.BaseUnitPrice <= 0 || baseline.WindowsUnitPrice <= baseline.BaseUnitPrice)
+        {
+            return null;
+        }
+
+        var multiplier = baseline.WindowsUnitPrice / baseline.BaseUnitPrice;
+        return RoundMoney(currentCost * multiplier);
+    }
+
+    private static bool IsWindowsRetailRow(string? productName, string? meterName)
+    {
+        var combined = $"{productName} {meterName}";
+        return combined.Contains("Windows", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string BuildRetailLookupKey(string? armRegionName, string? armSkuName)
+    {
+        var normalizedRegion = NormalizeRetailRegion(armRegionName);
+        var normalizedSku = NormalizeRetailSku(armSkuName);
+
+        if (string.IsNullOrWhiteSpace(normalizedRegion) || string.IsNullOrWhiteSpace(normalizedSku))
+        {
+            return string.Empty;
+        }
+
+        return $"{normalizedRegion}|{normalizedSku}";
+    }
+
+    private static string NormalizeRetailRegion(string? value)
+        => NormalizeAlphaNumericKey(value);
+
+    private static string NormalizeRetailSku(string? value)
+        => NormalizeAlphaNumericKey(value);
+
+    private static string NormalizeAlphaNumericKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var filtered = value
+            .Where(char.IsLetterOrDigit)
+            .ToArray();
+
+        return new string(filtered).ToUpperInvariant();
     }
 
     private static bool MatchesAhbState(HybridBenefitResourceDto row, string ahbState)

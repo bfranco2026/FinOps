@@ -110,6 +110,82 @@ namespace AzureFinOps.Data.Migrations
                     b.ToTable("AzureInventory", "cost");
                 });
 
+            modelBuilder.Entity("AzureFinOps.Data.Entities.AzureRetailPrice", b =>
+                {
+                    b.Property<long>("RetailPriceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("RetailPriceId"));
+
+                    b.Property<string>("ArmRegionName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ArmSkuName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("USD");
+
+                    b.Property<DateTime?>("EffectiveStartDate")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<bool>("IsPrimaryMeterRegion")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MeterName")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<decimal>("RetailPrice")
+                        .HasColumnType("decimal(18,8)");
+
+                    b.Property<string>("ServiceFamily")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ServiceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("SnapshotDateUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("UnitOfMeasure")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18,8)");
+
+                    b.HasKey("RetailPriceId");
+
+                    b.HasIndex("SnapshotDateUtc")
+                        .HasDatabaseName("IX_AzureRetailPrice_SnapshotDateUtc");
+
+                    b.HasIndex("ArmRegionName", "ArmSkuName")
+                        .HasDatabaseName("IX_AzureRetailPrice_RegionSku");
+
+                    b.HasIndex("Type", "CurrencyCode")
+                        .HasDatabaseName("IX_AzureRetailPrice_TypeCurrency");
+
+                    b.ToTable("AzureRetailPrice", "cost");
+                });
+
             modelBuilder.Entity("AzureFinOps.Data.Entities.CostFact", b =>
                 {
                     b.Property<long>("CostFactId")
