@@ -22,6 +22,7 @@ public class AzureFinOpsDbContext : DbContext
     }
 
     public DbSet<CostFact> CostFacts => Set<CostFact>();
+    public DbSet<AzureInventory> AzureInventories => Set<AzureInventory>();
     public DbSet<FocusStaging> FocusStaging => Set<FocusStaging>();
     public DbSet<IngestionLog> IngestionLogs => Set<IngestionLog>();
 

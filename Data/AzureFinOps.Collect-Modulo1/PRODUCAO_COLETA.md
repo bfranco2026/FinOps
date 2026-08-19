@@ -11,6 +11,8 @@ Este guia cobre somente a operacao de coleta (Blob -> SQL) em ambiente de produc
 5. Identidade com permissoes:
    - Storage Blob Data Reader (ou Contributor) no container de export.
    - Permissao de escrita no banco (tabelas `cost.Focus_Staging`, `cost.IngestionLog` e execucao da procedure de merge).
+   - `Reader` nas subscriptions alvo.
+   - Permissao de leitura do Azure Resource Graph para consultar o inventario.
 
 ## 2. Preparar ambiente Python (uma vez por servidor)
 
@@ -32,6 +34,9 @@ py -3.10 -m venv .venv
 AZURE_STORAGE_ACCOUNT_URL=https://<storage>.blob.core.windows.net
 AZURE_EXPORT_CONTAINER=costanalysis
 AZURE_EXPORT_DIRECTORY=exports
+AZURE_RESOURCE_GRAPH_SCOPE=/subscriptions
+AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS=<subscription-id-1>,<subscription-id-2>
+RESOURCE_GRAPH_BATCH_SIZE=1000
 AZURE_TENANT_ID=<tenant-id>
 AZURE_CLIENT_ID=<client-id>
 AZURE_CLIENT_SECRET=<client-secret>
@@ -41,6 +46,17 @@ SQL_CONNECTION_STRING=Driver={ODBC Driver 18 for SQL Server};Server=<server>;Dat
 Observacoes:
 - Nao versionar `.env` no Git.
 - Para identidade gerenciada, manter variaveis de SPN fora e validar `DefaultAzureCredential` no host.
+- `AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS` e recomendado para evitar varrer subscriptions fora do escopo do projeto.
+
+Permissoes exatas para o App Service Principal:
+
+1. Em cada subscription alvo:
+   - `Reader`.
+2. No SQL Server / banco:
+   - permissao de `INSERT/UPDATE/SELECT` em `cost.AzureInventory`.
+   - permissao existente para `cost.Focus_Staging`, `cost.IngestionLog` e execucao de `cost.usp_MergeStagingToFact`.
+3. No Storage Account de export:
+   - `Storage Blob Data Reader` (ou `Storage Blob Data Contributor`, se necessario pelo processo operacional).
 
 ## 4. Teste de fumaca antes do agendamento
 
@@ -77,6 +93,14 @@ Criar tarefa com:
    - `Coleta finalizada com sucesso (sem erros).`
 3. Em caso de falha, localizar bloco:
    - `Erros por blob (N)`
+
+### 6.2 Inventario Azure via Resource Graph
+
+Na mesma execucao, o coletor sincroniza a tabela `cost.AzureInventory`.
+
+Se a coleta do inventario falhar, o erro e registrado, mas a carga FOCUS ja
+realizada continua valida. Isso preserva a disponibilidade do dashboard de
+custos enquanto a fonte de inventario e reprocessada.
 
 ### 6.1 Regra de overwrite (MonthToDate)
 

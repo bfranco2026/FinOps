@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { MainDashboardComponent } from './features/dashboard/main-dashboard.component';
 import { CategoryDashboardComponent } from './features/dashboard/category-dashboard.component';
+import { AdvisorDashboardComponent } from './features/dashboard/advisor-dashboard.component';
 
 export const routes: Routes = [
 	{
@@ -10,5 +11,9 @@ export const routes: Routes = [
 	{
 		path: 'category-dashboard',
 		component: CategoryDashboardComponent,
+	},
+	{
+		path: 'advisor-dashboard',
+		component: AdvisorDashboardComponent,
 	},
 ];

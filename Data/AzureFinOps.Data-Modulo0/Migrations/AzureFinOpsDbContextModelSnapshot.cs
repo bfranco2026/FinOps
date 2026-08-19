@@ -17,10 +17,91 @@ namespace AzureFinOps.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.29")
+                .HasAnnotation("ProductVersion", "8.0.30")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.AzureInventory", b =>
+                {
+                    b.Property<string>("ResourceId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<bool>("HybridBenefitEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastInventoryDateUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("LicenseType")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("MemoryGB")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OperatingSystem")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResourceGroup")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("ResourceType")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SqlEdition")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SqlServiceTier")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SubscriptionId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SubscriptionName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("VCpuCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("ResourceId");
+
+                    b.HasIndex("HybridBenefitEnabled")
+                        .HasDatabaseName("IX_AzureInventory_HybridBenefitEnabled");
+
+                    b.HasIndex("LastInventoryDateUtc")
+                        .HasDatabaseName("IX_AzureInventory_LastInventoryDateUtc");
+
+                    b.HasIndex("ResourceType")
+                        .HasDatabaseName("IX_AzureInventory_ResourceType");
+
+                    b.HasIndex("SubscriptionId")
+                        .HasDatabaseName("IX_AzureInventory_Subscription");
+
+                    b.ToTable("AzureInventory", "cost");
+                });
 
             modelBuilder.Entity("AzureFinOps.Data.Entities.CostFact", b =>
                 {
@@ -54,13 +135,13 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<DateOnly>("ChargePeriodStart")
                         .HasColumnType("date");
 
-                    b.Property<string>("CommitmentDiscountId")
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)");
-
                     b.Property<string>("CommitmentDiscountCategory")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CommitmentDiscountId")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<string>("CommitmentDiscountType")
                         .HasMaxLength(128)

@@ -223,8 +223,12 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 - [x] Performance otimizada com cache e redução de requests redundantes.
 
 ### Módulo 5 — Dashboard Advisor
-- Recomendações de economia (Advisor, RIs, Savings Plans, AHB).
-- Requer coleta auxiliar (Azure Advisor / Resource Graph) — novo dataset.
+- Dashboard dedicado para Azure Hybrid Benefit como primeira entrega do módulo.
+- Recomendações de economia para Windows VM, SQL VM, Azure SQL Database e SQL Managed Instance.
+- Requer coleta auxiliar via Azure Resource Graph como novo dataset de inventário.
+- Azure Monitor fica para uma evolução posterior, sem entrar no MVP inicial.
+- A rota será dedicada, mantendo o mesmo shell visual, fontes, espaçamentos, chips e gráficos dos dashboards já finalizados.
+- Advisor, RIs e Savings Plans permanecem como extensões compatíveis da mesma base de inventário e correlação.
 
 ### Módulo 6 — Dashboards Comparativos
 - Mês a mês, período customizado, comparação entre subscriptions/centros de custo.

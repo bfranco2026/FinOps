@@ -25,6 +25,8 @@ import re
 import sys
 import json
 import gzip
+import urllib.error
+import urllib.request
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -52,8 +54,12 @@ EXPORT_DIRECTORY    = os.getenv("AZURE_EXPORT_DIRECTORY", "focus")   # pasta do 
 
 SQL_CONN_STR        = os.getenv("SQL_CONNECTION_STRING")       # ODBC connection string
 STAGING_TABLE       = "cost.Focus_Staging"
+INVENTORY_TABLE     = "cost.AzureInventory"
 
 BATCH_SIZE          = int(os.getenv("BATCH_SIZE", "5000"))
+RESOURCE_GRAPH_SCOPE = os.getenv("AZURE_RESOURCE_GRAPH_SCOPE", "/subscriptions")
+RESOURCE_GRAPH_SUBSCRIPTIONS = os.getenv("AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS", "")
+RESOURCE_GRAPH_BATCH_SIZE = int(os.getenv("RESOURCE_GRAPH_BATCH_SIZE", "1000"))
 
 # Colunas FOCUS que queremos persistir no staging (subset pratico).
 # Se o export trouxer nomes ligeiramente diferentes por versao, o mapeamento
@@ -204,6 +210,371 @@ def get_blob_service() -> BlobServiceClient:
         raise RuntimeError("AZURE_STORAGE_ACCOUNT_URL nao definido.")
     cred = DefaultAzureCredential()
     return BlobServiceClient(account_url=STORAGE_ACCOUNT_URL, credential=cred)
+
+
+def get_azure_management_token() -> str:
+    credential = DefaultAzureCredential()
+    token = credential.get_token("https://management.azure.com/.default")
+    return token.token
+
+
+def parse_resource_graph_subscriptions() -> List[str]:
+    explicit = [
+        part.strip()
+        for part in RESOURCE_GRAPH_SUBSCRIPTIONS.split(",")
+        if part.strip()
+    ]
+    if explicit:
+        return explicit
+
+    # Fallback opcional: extrai subscriptions do escopo quando vier no formato
+    # /subscriptions/<guid>[/...]. Mantem compatibilidade com execucoes antigas.
+    from_scope = re.findall(r"/subscriptions/([0-9a-fA-F-]{36})", RESOURCE_GRAPH_SCOPE)
+    return list(dict.fromkeys(from_scope))
+
+
+def invoke_resource_graph_query(
+    query: str,
+    bearer_token: str,
+    subscriptions: List[str] | None = None,
+    skip_token: str | None = None,
+) -> dict:
+    payload: dict = {
+        "query": query,
+        "options": {
+            "resultFormat": "objectArray",
+            "top": RESOURCE_GRAPH_BATCH_SIZE,
+        },
+    }
+
+    if subscriptions:
+        payload["subscriptions"] = subscriptions
+
+    if skip_token:
+        payload["options"]["skipToken"] = skip_token
+
+    req = urllib.request.Request(
+        "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {bearer_token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"Resource Graph query failed ({exc.code}): {body}") from exc
+
+
+def get_resource_graph_subscription_map() -> dict[str, str]:
+    query = "resourcecontainers | where type == 'microsoft.resources/subscriptions' | project subscriptionId = tostring(subscriptionId), subscriptionName = tostring(name)"
+    bearer_token = get_azure_management_token()
+    response = invoke_resource_graph_query(query, bearer_token)
+    rows = response.get("data") or []
+    subscriptions = {
+        str(row.get("subscriptionId")): str(row.get("subscriptionName") or row.get("subscriptionId"))
+        for row in rows
+        if row.get("subscriptionId")
+    }
+    if not subscriptions:
+        log.warning("Nenhuma subscription retornada pelo Resource Graph. Usando scope configurado: %s", RESOURCE_GRAPH_SCOPE)
+    return subscriptions
+
+
+def infer_vm_size_specs(vm_size: str | None) -> tuple[int | None, int | None]:
+    if not vm_size:
+        return None, None
+
+    match = re.search(r"(?:^|_)([BEFDG][A-Z0-9]*?)(\d+)(?:s|ms|ds|as|ps|v|_v)?", vm_size, re.IGNORECASE)
+    if not match:
+        return None, None
+
+    cores = int(match.group(2))
+    memory_map = {
+        1: 4,
+        2: 8,
+        4: 16,
+        8: 32,
+        16: 64,
+        32: 128,
+        48: 192,
+        64: 256,
+    }
+    return cores, memory_map.get(cores)
+
+
+def collect_resource_graph_rows(subscription_map: dict[str, str]) -> List[dict]:
+    bearer_token = get_azure_management_token()
+    configured_subscriptions = parse_resource_graph_subscriptions()
+    subscriptions = configured_subscriptions or list(subscription_map.keys()) or None
+
+    queries = [
+        {
+            "family": "Windows VM",
+            "query": r"""
+resources
+| where type =~ 'microsoft.compute/virtualmachines'
+| extend vmSize = tostring(properties.hardwareProfile.vmSize)
+| extend licenseType = tostring(properties.licenseType)
+| extend osType = tostring(properties.storageProfile.osDisk.osType)
+| extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
+| project
+    ResourceId = id,
+    SubscriptionId = tostring(subscriptionId),
+    SubscriptionName = tostring(subscriptionId),
+    ResourceGroup = resourceGroup,
+    ResourceName = name,
+    ResourceType = type,
+    Location = location,
+    Sku = vmSize,
+    VCpuCount = int(null),
+    MemoryGB = int(null),
+    LicenseType = licenseType,
+    HybridBenefitEnabled = iif(licenseType == 'Windows_Server', true, false),
+    OperatingSystem = osType,
+    SqlEdition = '',
+    SqlServiceTier = ''
+""",
+        },
+        {
+            "family": "SQL VM",
+            "query": r"""
+resources
+| where type =~ 'microsoft.sqlvirtualmachine/sqlvirtualmachines'
+| extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
+| project
+    ResourceId = id,
+    SubscriptionId = tostring(subscriptionId),
+    SubscriptionName = tostring(subscriptionId),
+    ResourceGroup = resourceGroup,
+    ResourceName = name,
+    ResourceType = type,
+    Location = location,
+    Sku = tostring(properties.sqlImageSku),
+    VCpuCount = int(null),
+    MemoryGB = int(null),
+    LicenseType = tostring(properties.licenseType),
+    HybridBenefitEnabled = iif(tostring(properties.licenseType) =~ 'AHUB', true, false),
+    OperatingSystem = '',
+    SqlEdition = tostring(properties.sqlImageSku),
+    SqlServiceTier = tostring(properties.sqlImageOffer)
+""",
+        },
+        {
+            "family": "Azure SQL Database",
+            "query": r"""
+resources
+| where type =~ 'microsoft.sql/servers/databases'
+| extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
+| extend licenseType = tostring(properties.licenseType)
+| extend skuTier = tostring(properties.currentSku.tier)
+| project
+    ResourceId = id,
+    SubscriptionId = tostring(subscriptionId),
+    SubscriptionName = tostring(subscriptionId),
+    ResourceGroup = resourceGroup,
+    ResourceName = name,
+    ResourceType = type,
+    Location = location,
+    Sku = tostring(properties.currentSku.name),
+    VCpuCount = toint(properties.currentSku.capacity),
+    MemoryGB = int(null),
+    LicenseType = licenseType,
+    HybridBenefitEnabled = iif(licenseType =~ 'BasePrice' or licenseType =~ 'AzureHybridBenefit', true, false),
+    OperatingSystem = '',
+    SqlEdition = skuTier,
+    SqlServiceTier = skuTier
+""",
+        },
+        {
+            "family": "SQL Managed Instance",
+            "query": r"""
+resources
+| where type =~ 'microsoft.sql/managedinstances'
+| extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
+| project
+    ResourceId = id,
+    SubscriptionId = tostring(subscriptionId),
+    SubscriptionName = tostring(subscriptionId),
+    ResourceGroup = resourceGroup,
+    ResourceName = name,
+    ResourceType = type,
+    Location = location,
+    Sku = tostring(sku.name),
+    VCpuCount = toint(properties.vCores),
+    MemoryGB = int(null),
+    LicenseType = tostring(properties.licenseType),
+    HybridBenefitEnabled = iif(tostring(properties.licenseType) =~ 'BasePrice', true, false),
+    OperatingSystem = '',
+    SqlEdition = tostring(properties.serviceTier),
+    SqlServiceTier = tostring(properties.serviceTier)
+""",
+        },
+    ]
+
+    collected_rows: List[dict] = []
+    for query_info in queries:
+        skip_token = None
+        while True:
+            response = invoke_resource_graph_query(
+                query_info["query"],
+                bearer_token,
+                subscriptions=subscriptions,
+                skip_token=skip_token,
+            )
+            rows = response.get("data") or []
+            for row in rows:
+                row["_resource_family"] = query_info["family"]
+                collected_rows.append(row)
+
+            skip_token = response.get("skipToken") or response.get("$skipToken")
+            if not skip_token:
+                break
+
+    return collected_rows
+
+
+def normalize_inventory_rows(rows: List[dict], subscription_map: dict[str, str]) -> pd.DataFrame:
+    if not rows:
+        return pd.DataFrame(columns=[
+            "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+            "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
+            "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
+        ])
+
+    df = pd.DataFrame(rows)
+    rename_map = {
+        "ResourceId": "ResourceId",
+        "SubscriptionId": "SubscriptionId",
+        "SubscriptionName": "SubscriptionName",
+        "ResourceGroup": "ResourceGroup",
+        "ResourceName": "ResourceName",
+        "ResourceType": "ResourceType",
+        "Location": "Location",
+        "Sku": "Sku",
+        "VCpuCount": "VCpuCount",
+        "MemoryGB": "MemoryGB",
+        "LicenseType": "LicenseType",
+        "HybridBenefitEnabled": "HybridBenefitEnabled",
+        "OperatingSystem": "OperatingSystem",
+        "SqlEdition": "SqlEdition",
+        "SqlServiceTier": "SqlServiceTier",
+    }
+    df = df.rename(columns=rename_map)
+
+    for column in [
+        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
+        "OperatingSystem", "SqlEdition", "SqlServiceTier",
+    ]:
+        if column not in df.columns:
+            df[column] = None
+
+    df["SubscriptionName"] = df["SubscriptionId"].apply(lambda value: subscription_map.get(str(value), str(value) if value else None))
+    if "Sku" in df.columns:
+        vm_spec_values = df["Sku"].apply(infer_vm_size_specs)
+        inferred_cores = vm_spec_values.apply(lambda item: item[0])
+        inferred_memory = vm_spec_values.apply(lambda item: item[1])
+        df["VCpuCount"] = pd.to_numeric(df["VCpuCount"], errors="coerce").fillna(inferred_cores)
+        df["MemoryGB"] = pd.to_numeric(df["MemoryGB"], errors="coerce").fillna(inferred_memory)
+
+    df["LastInventoryDateUtc"] = datetime.now(timezone.utc).isoformat()
+    df["HybridBenefitEnabled"] = df["HybridBenefitEnabled"].apply(lambda value: bool(str(value).lower() in {"1", "true", "yes"}))
+    return df[[
+        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
+        "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
+    ]].copy()
+
+
+def bulk_upsert_inventory(conn, df: pd.DataFrame) -> int:
+    if df.empty:
+        return 0
+
+    cur = conn.cursor()
+    cur.fast_executemany = True
+
+    cols = [
+        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
+        "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
+    ]
+    col_list = ", ".join(cols)
+    merge_sql = f"""
+MERGE {INVENTORY_TABLE} AS target
+USING (VALUES ({", ".join("?" for _ in cols)})) AS source ({col_list})
+ON target.ResourceId = source.ResourceId
+WHEN MATCHED THEN
+    UPDATE SET
+        SubscriptionId = source.SubscriptionId,
+        SubscriptionName = source.SubscriptionName,
+        ResourceGroup = source.ResourceGroup,
+        ResourceName = source.ResourceName,
+        ResourceType = source.ResourceType,
+        Location = source.Location,
+        Sku = source.Sku,
+        VCpuCount = source.VCpuCount,
+        MemoryGB = source.MemoryGB,
+        LicenseType = source.LicenseType,
+        HybridBenefitEnabled = source.HybridBenefitEnabled,
+        OperatingSystem = source.OperatingSystem,
+        SqlEdition = source.SqlEdition,
+        SqlServiceTier = source.SqlServiceTier,
+        LastInventoryDateUtc = source.LastInventoryDateUtc
+WHEN NOT MATCHED THEN
+    INSERT ({col_list}) VALUES (
+        source.ResourceId,
+        source.SubscriptionId,
+        source.SubscriptionName,
+        source.ResourceGroup,
+        source.ResourceName,
+        source.ResourceType,
+        source.Location,
+        source.Sku,
+        source.VCpuCount,
+        source.MemoryGB,
+        source.LicenseType,
+        source.HybridBenefitEnabled,
+        source.OperatingSystem,
+        source.SqlEdition,
+        source.SqlServiceTier,
+        source.LastInventoryDateUtc
+    );
+"""
+
+    normalized = df[cols].astype(object).where(pd.notnull(df[cols]), None)
+    records = normalized.itertuples(index=False, name=None)
+    batch = []
+    total = 0
+    for rec in records:
+        batch.append(rec)
+        if len(batch) >= BATCH_SIZE:
+            for row in batch:
+                cur.execute(merge_sql, row)
+            total += len(batch)
+            batch = []
+    if batch:
+        for row in batch:
+            cur.execute(merge_sql, row)
+        total += len(batch)
+
+    conn.commit()
+    return total
+
+
+def sync_resource_inventory(conn):
+    log.info("Iniciando coleta de inventario Azure via Resource Graph.")
+    subscription_map = get_resource_graph_subscription_map()
+    rows = collect_resource_graph_rows(subscription_map)
+    df = normalize_inventory_rows(rows, subscription_map)
+    total = bulk_upsert_inventory(conn, df)
+    log.info("Inventario Azure sincronizado: %d linha(s).", total)
+    return total
 
 
 def find_manifests(container_client, directory: str):
@@ -361,11 +732,8 @@ def bulk_insert_staging(conn, df: pd.DataFrame):
         )
 
     # converte NaN -> None
-    records = (
-        selected
-        .where(pd.notnull(selected), None)
-        .itertuples(index=False, name=None)
-    )
+    normalized = selected.astype(object).where(pd.notnull(selected), None)
+    records = normalized.itertuples(index=False, name=None)
     batch = []
     total = 0
     for rec in records:
@@ -411,6 +779,7 @@ def main():
         blobs_skipped = 0
         blobs_error = 0
         rows_total = 0
+        inventory_error = 0
         errors: List[Tuple[str, str]] = []
 
         for manifest_path in manifest_paths:
@@ -491,9 +860,18 @@ def main():
                 manifest_rows,
             )
 
+        try:
+            inventory_rows = sync_resource_inventory(conn)
+            log.info("Resumo do inventario Azure: rows=%d", inventory_rows)
+        except Exception as ex:  # noqa: BLE001
+            err_msg = f"{type(ex).__name__}: {str(ex)}"
+            log.error("Falha na coleta de inventario Azure: %s", err_msg)
+            inventory_error += 1
+            errors.append(("AzureResourceGraph", err_msg))
+
         duration = datetime.now(timezone.utc) - started_at
         log.info(
-            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), rows=%d, duracao=%s",
+            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, rows=%d, duracao=%s",
             manifests_total,
             manifests_with_parts,
             manifests_without_parts,
@@ -501,15 +879,21 @@ def main():
             blobs_done,
             blobs_skipped,
             blobs_error,
+            inventory_error,
             rows_total,
             str(duration).split(".")[0],
         )
 
-        if blobs_error > 0:
-            log.warning("Erros por blob (%d):", len(errors))
+        if blobs_error > 0 or inventory_error > 0:
+            log.warning("Erros na execucao (%d):", len(errors))
             for idx, (blob_path, err_msg) in enumerate(errors, start=1):
                 log.warning("  %d) %s -> %s", idx, blob_path, err_msg)
-            log.warning("Coleta finalizada com erros em %d blob(s).", blobs_error)
+            log.warning(
+                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d",
+                blobs_error,
+                inventory_error,
+            )
+            sys.exit(2)
         else:
             log.info("Coleta finalizada com sucesso (sem erros).")
     finally:

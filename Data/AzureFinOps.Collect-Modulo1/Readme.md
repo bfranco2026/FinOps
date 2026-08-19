@@ -38,6 +38,24 @@ Export FOCUS (CSV ou Parquet) --> Storage Account (container)
 | `requirements.txt` | Dependências Python |
 | `env.example` | Modelo de variáveis de ambiente |
 
+## Extensao para Azure Hybrid Benefit
+
+O coletor agora também consulta o Azure Resource Graph e sincroniza o inventario
+em `cost.AzureInventory`. Esse dataset alimenta o dashboard dedicado de AHB do
+Módulo 5.
+
+Pipeline adicional:
+
+```text
+Azure Resource Graph -> collect_azure_costs.py -> cost.AzureInventory
+```
+
+Permissoes adicionais da identidade:
+
+- `Reader` nas subscriptions alvo.
+- Permissao de Resource Graph para leitura do inventario.
+- Escrita no SQL Server para atualizar `cost.AzureInventory`.
+
 ---
 
 ## Detalhamento do Schema SQL
@@ -70,6 +88,7 @@ usando o `manifest.json` para processar todos os *parts* na ordem correta:
 5. `BULK INSERT` no staging com `fast_executemany`.
 6. Chama a procedure de merge (staging → fato).
 7. Registra em `cost.IngestionLog` (idempotente — não reprocessa arquivo já carregado).
+8. Consulta o Azure Resource Graph e grava o inventario em `cost.AzureInventory`.
 
 ### Regra de snapshot (importante)
 
@@ -147,8 +166,10 @@ pip install pandas pyodbc azure-identity azure-storage-blob pyarrow python-doten
 
 - Crie `Data/AzureFinOps.Collect-Modulo1/.env` a partir de `env.example`.
 - Preencha: `AZURE_STORAGE_ACCOUNT_URL`, `AZURE_EXPORT_CONTAINER`,
-  `AZURE_EXPORT_DIRECTORY`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
-  `AZURE_CLIENT_SECRET`, `SQL_CONNECTION_STRING`.
+  `AZURE_EXPORT_DIRECTORY`, `AZURE_RESOURCE_GRAPH_SCOPE`,
+  `AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS`, `RESOURCE_GRAPH_BATCH_SIZE`,
+  `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+  `SQL_CONNECTION_STRING`.
 
 ### 4) Executar coleta
 

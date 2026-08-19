@@ -1,5 +1,7 @@
 using AzureFinOps.Application.Costs.Abstractions;
+using AzureFinOps.Application.Advisors.Abstractions;
 using AzureFinOps.Data;
+using AzureFinOps.Infrastructure.Advisors;
 using AzureFinOps.Infrastructure.Costs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +32,7 @@ public static class ServiceCollectionExtensions
         });
 
         services.AddScoped<ICostQueryService, CostQueryService>();
+        services.AddScoped<IAdvisorQueryService, AdvisorQueryService>();
         return services;
     }
 }
