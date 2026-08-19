@@ -44,10 +44,16 @@ public class AdvisorQueryService : IAdvisorQueryService
             .GroupBy(x => NormalizeKey(x.ResourceId))
             .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.LastInventoryDateUtc).First());
 
+        var sqlVmLookupByVmId = inventoryRows
+            .Where(x => !string.IsNullOrWhiteSpace(x.VmResourceId))
+            .Where(x => string.Equals(x.ResourceType, "Microsoft.SqlVirtualMachine/sqlVirtualMachines", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(x => NormalizeKey(x.VmResourceId))
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.LastInventoryDateUtc).First());
+
         var resourceRows = costRows
             .Where(x => !string.IsNullOrWhiteSpace(x.ResourceId))
             .GroupBy(x => NormalizeKey(x.ResourceId))
-            .Select(group => BuildResourceRow(group, inventoryLookup))
+            .Select(group => BuildResourceRow(group, inventoryLookup, sqlVmLookupByVmId))
             .Where(row => row is not null)
             .Select(row => row!)
             .Where(row => EligibleFamilies.Contains(row.ResourceFamily, StringComparer.OrdinalIgnoreCase))
@@ -103,10 +109,15 @@ public class AdvisorQueryService : IAdvisorQueryService
 
     private static HybridBenefitResourceDto? BuildResourceRow(
         IGrouping<string, CostFact> group,
-        IReadOnlyDictionary<string, AzureInventory> inventoryLookup)
+        IReadOnlyDictionary<string, AzureInventory> inventoryLookup,
+        IReadOnlyDictionary<string, AzureInventory> sqlVmLookupByVmId)
     {
         var first = group.First();
         inventoryLookup.TryGetValue(group.Key, out var inventory);
+        sqlVmLookupByVmId.TryGetValue(group.Key, out var sqlVmInventory);
+
+        // Prefer SQL VM metadata when the cost line belongs to a VM linked to SQL IaaS.
+        inventory = sqlVmInventory ?? inventory;
 
         var resourceType = inventory?.ResourceType ?? first.ResourceType;
         var resourceFamily = ResolveResourceFamily(
@@ -116,7 +127,9 @@ public class AdvisorQueryService : IAdvisorQueryService
             inventory?.OperatingSystem);
         var hybridBenefitEnabled = ResolveHybridBenefitEnabled(resourceFamily, inventory?.LicenseType, inventory?.HybridBenefitEnabled ?? false);
         var currentCost = RoundMoney(group.Sum(row => row.EffectiveCost ?? row.BilledCost ?? 0m));
-        var estimatedCostWithoutAhb = RoundMoney(group.Sum(row => row.ListCost ?? row.EffectiveCost ?? row.BilledCost ?? 0m));
+        var estimatedCostWithoutAhbRaw = group.Sum(row => row.ListCost ?? row.EffectiveCost ?? row.BilledCost ?? 0m);
+        // Keep a coherent no-AHB baseline: it cannot be lower than observed effective cost.
+        var estimatedCostWithoutAhb = RoundMoney(Math.Max(estimatedCostWithoutAhbRaw, currentCost));
         var savings = RoundMoney(Math.Max(estimatedCostWithoutAhb - currentCost, 0m));
         var savingsPercent = currentCost <= 0 ? 0 : decimal.Round(savings / currentCost * 100m, 1);
         var annualSavings = RoundMoney(savings * 12m);

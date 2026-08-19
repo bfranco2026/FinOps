@@ -8,6 +8,7 @@ namespace AzureFinOps.Data.Entities;
 public class AzureInventory
 {
     public string ResourceId { get; set; } = string.Empty;
+    public string? VmResourceId { get; set; }
 
     public string? SubscriptionId { get; set; }
     public string? SubscriptionName { get; set; }

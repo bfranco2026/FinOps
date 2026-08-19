@@ -346,9 +346,12 @@ resources
             "query": r"""
 resources
 | where type =~ 'microsoft.sqlvirtualmachine/sqlvirtualmachines'
+| extend vmResourceId = tolower(tostring(properties.virtualMachineResourceId))
+| extend sqlServerLicenseType = tostring(properties.sqlServerLicenseType)
 | extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
 | project
     ResourceId = id,
+    VmResourceId = vmResourceId,
     SubscriptionId = tostring(subscriptionId),
     SubscriptionName = tostring(subscriptionId),
     ResourceGroup = resourceGroup,
@@ -358,8 +361,8 @@ resources
     Sku = tostring(properties.sqlImageSku),
     VCpuCount = int(null),
     MemoryGB = int(null),
-    LicenseType = tostring(properties.licenseType),
-    HybridBenefitEnabled = iif(tostring(properties.licenseType) =~ 'AHUB', true, false),
+    LicenseType = iif(isnotempty(sqlServerLicenseType), sqlServerLicenseType, tostring(properties.licenseType)),
+    HybridBenefitEnabled = iif(sqlServerLicenseType =~ 'AHUB' or tostring(properties.licenseType) =~ 'AHUB', true, false),
     OperatingSystem = '',
     SqlEdition = tostring(properties.sqlImageSku),
     SqlServiceTier = tostring(properties.sqlImageOffer)
@@ -442,7 +445,7 @@ resources
 def normalize_inventory_rows(rows: List[dict], subscription_map: dict[str, str]) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=[
-            "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+            "ResourceId", "VmResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
             "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
             "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
         ])
@@ -450,6 +453,7 @@ def normalize_inventory_rows(rows: List[dict], subscription_map: dict[str, str])
     df = pd.DataFrame(rows)
     rename_map = {
         "ResourceId": "ResourceId",
+        "VmResourceId": "VmResourceId",
         "SubscriptionId": "SubscriptionId",
         "SubscriptionName": "SubscriptionName",
         "ResourceGroup": "ResourceGroup",
@@ -468,7 +472,7 @@ def normalize_inventory_rows(rows: List[dict], subscription_map: dict[str, str])
     df = df.rename(columns=rename_map)
 
     for column in [
-        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "ResourceId", "VmResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
         "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
         "OperatingSystem", "SqlEdition", "SqlServiceTier",
     ]:
@@ -486,7 +490,7 @@ def normalize_inventory_rows(rows: List[dict], subscription_map: dict[str, str])
     df["LastInventoryDateUtc"] = datetime.now(timezone.utc).isoformat()
     df["HybridBenefitEnabled"] = df["HybridBenefitEnabled"].apply(lambda value: bool(str(value).lower() in {"1", "true", "yes"}))
     return df[[
-        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "ResourceId", "VmResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
         "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
         "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
     ]].copy()
@@ -500,7 +504,7 @@ def bulk_upsert_inventory(conn, df: pd.DataFrame) -> int:
     cur.fast_executemany = True
 
     cols = [
-        "ResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
+        "ResourceId", "VmResourceId", "SubscriptionId", "SubscriptionName", "ResourceGroup", "ResourceName", "ResourceType",
         "Location", "Sku", "VCpuCount", "MemoryGB", "LicenseType", "HybridBenefitEnabled",
         "OperatingSystem", "SqlEdition", "SqlServiceTier", "LastInventoryDateUtc",
     ]
@@ -514,6 +518,7 @@ WHEN MATCHED THEN
         SubscriptionId = source.SubscriptionId,
         SubscriptionName = source.SubscriptionName,
         ResourceGroup = source.ResourceGroup,
+        VmResourceId = source.VmResourceId,
         ResourceName = source.ResourceName,
         ResourceType = source.ResourceType,
         Location = source.Location,
@@ -529,6 +534,7 @@ WHEN MATCHED THEN
 WHEN NOT MATCHED THEN
     INSERT ({col_list}) VALUES (
         source.ResourceId,
+        source.VmResourceId,
         source.SubscriptionId,
         source.SubscriptionName,
         source.ResourceGroup,

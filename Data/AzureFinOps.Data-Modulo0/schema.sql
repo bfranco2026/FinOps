@@ -2910,3 +2910,37 @@ GO
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819185430_AddVmResourceIdToAzureInventory'
+)
+BEGIN
+    ALTER TABLE [cost].[AzureInventory] ADD [VmResourceId] nvarchar(1024) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819185430_AddVmResourceIdToAzureInventory'
+)
+BEGIN
+    CREATE INDEX [IX_AzureInventory_VmResourceId] ON [cost].[AzureInventory] ([VmResourceId]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260819185430_AddVmResourceIdToAzureInventory'
+)
+BEGIN
+    INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20260819185430_AddVmResourceIdToAzureInventory', N'8.0.30');
+END;
+GO
+
+COMMIT;
+GO
+

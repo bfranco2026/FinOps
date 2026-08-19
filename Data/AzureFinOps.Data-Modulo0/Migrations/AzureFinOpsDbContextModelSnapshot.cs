@@ -86,6 +86,10 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<int?>("VCpuCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("VmResourceId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
                     b.HasKey("ResourceId");
 
                     b.HasIndex("HybridBenefitEnabled")
@@ -99,6 +103,9 @@ namespace AzureFinOps.Data.Migrations
 
                     b.HasIndex("SubscriptionId")
                         .HasDatabaseName("IX_AzureInventory_Subscription");
+
+                    b.HasIndex("VmResourceId")
+                        .HasDatabaseName("IX_AzureInventory_VmResourceId");
 
                     b.ToTable("AzureInventory", "cost");
                 });

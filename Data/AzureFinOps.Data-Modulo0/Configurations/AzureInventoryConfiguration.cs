@@ -17,6 +17,7 @@ public class AzureInventoryConfiguration : IEntityTypeConfiguration<AzureInvento
         b.HasKey(x => x.ResourceId);
 
         b.Property(x => x.ResourceId).HasMaxLength(1024);
+        b.Property(x => x.VmResourceId).HasMaxLength(1024);
         b.Property(x => x.SubscriptionId).HasMaxLength(256);
         b.Property(x => x.SubscriptionName).HasMaxLength(256);
         b.Property(x => x.ResourceGroup).HasMaxLength(256);
@@ -37,6 +38,9 @@ public class AzureInventoryConfiguration : IEntityTypeConfiguration<AzureInvento
 
         b.HasIndex(x => x.ResourceType)
             .HasDatabaseName("IX_AzureInventory_ResourceType");
+
+        b.HasIndex(x => x.VmResourceId)
+            .HasDatabaseName("IX_AzureInventory_VmResourceId");
 
         b.HasIndex(x => x.HybridBenefitEnabled)
             .HasDatabaseName("IX_AzureInventory_HybridBenefitEnabled");
