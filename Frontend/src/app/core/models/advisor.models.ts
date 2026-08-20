@@ -43,6 +43,7 @@ export interface HybridBenefitResourceRow {
   resourceFamily: string;
   sqlEdition: string | null;
   sqlServiceTier: string | null;
+  operatingSystem: string | null;
   currentCost: number;
   estimatedCostWithoutAhb: number;
   savings: number;

@@ -3,6 +3,7 @@ using AzureFinOps.Application.Advisors.Models;
 using AzureFinOps.Data;
 using AzureFinOps.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace AzureFinOps.Infrastructure.Advisors;
 
@@ -15,6 +16,12 @@ public class AdvisorQueryService : IAdvisorQueryService
         "Azure SQL Database",
         "SQL Managed Instance",
     ];
+
+    // Captures the edition word immediately after the 4-digit OS year, e.g.
+    // "WindowsServer 2022-datacenter-azure-edition" → "Datacenter"
+    // "2019-Datacenter" → "Datacenter"
+    private static readonly Regex WindowsEditionPattern =
+        new(@"\d{4}[\- ]([a-zA-Z]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly AzureFinOpsDbContext _dbContext;
 
@@ -54,12 +61,19 @@ public class AdvisorQueryService : IAdvisorQueryService
             .GroupBy(x => NormalizeKey(x.VmResourceId))
             .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.LastInventoryDateUtc).First());
 
+        // Fallback for SQL VM records that lack VmResourceId (stale data):
+        // match by SubscriptionId + ResourceName (case-insensitive).
+        var sqlVmLookupByName = inventoryRows
+            .Where(x => string.IsNullOrWhiteSpace(x.VmResourceId))
+            .Where(x => string.Equals(x.ResourceType, "Microsoft.SqlVirtualMachine/sqlVirtualMachines", StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.SubscriptionId) && !string.IsNullOrWhiteSpace(x.ResourceName))
+            .GroupBy(x => NormalizeKey($"{x.SubscriptionId}|{x.ResourceName}"))
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.LastInventoryDateUtc).First());
+
         var resourceRows = costRows
             .Where(x => !string.IsNullOrWhiteSpace(x.ResourceId))
             .GroupBy(x => NormalizeKey(x.ResourceId))
-            .Select(group => BuildResourceRow(group, inventoryLookup, sqlVmLookupByVmId, retailVmPriceLookup))
-            .Where(row => row is not null)
-            .Select(row => row!)
+            .SelectMany(group => BuildResourceRows(group, inventoryLookup, sqlVmLookupByVmId, sqlVmLookupByName, retailVmPriceLookup))
             .Where(row => EligibleFamilies.Contains(row.ResourceFamily, StringComparer.OrdinalIgnoreCase))
             .Where(row => string.IsNullOrWhiteSpace(query.ResourceFamily) || string.Equals(row.ResourceFamily, query.ResourceFamily, StringComparison.OrdinalIgnoreCase))
             .Where(row => string.IsNullOrWhiteSpace(query.AhbState) || MatchesAhbState(row, query.AhbState))
@@ -111,19 +125,48 @@ public class AdvisorQueryService : IAdvisorQueryService
             subscriptions);
     }
 
-    private static HybridBenefitResourceDto? BuildResourceRow(
+    private static IEnumerable<HybridBenefitResourceDto> BuildResourceRows(
         IGrouping<string, CostFact> group,
         IReadOnlyDictionary<string, AzureInventory> inventoryLookup,
         IReadOnlyDictionary<string, AzureInventory> sqlVmLookupByVmId,
+        IReadOnlyDictionary<string, AzureInventory> sqlVmLookupByName,
         IReadOnlyDictionary<string, RetailVmPriceBaseline> retailVmPriceLookup)
     {
         var first = group.First();
-        inventoryLookup.TryGetValue(group.Key, out var inventory);
+        inventoryLookup.TryGetValue(group.Key, out var vmInventory);
+
+        // Primary match: SQL VM linked via VmResourceId pointing to this Windows VM's resource ID.
         sqlVmLookupByVmId.TryGetValue(group.Key, out var sqlVmInventory);
 
-        // Prefer SQL VM metadata when the cost line belongs to a VM linked to SQL IaaS.
-        inventory = sqlVmInventory ?? inventory;
+        // Fallback match: SQL VM record has no VmResourceId (stale data from older collector run).
+        // Match by same SubscriptionId + ResourceName (case-insensitive).
+        if (sqlVmInventory is null && vmInventory is not null
+            && !string.IsNullOrWhiteSpace(vmInventory.SubscriptionId)
+            && !string.IsNullOrWhiteSpace(vmInventory.ResourceName))
+        {
+            var nameKey = NormalizeKey($"{vmInventory.SubscriptionId}|{vmInventory.ResourceName}");
+            sqlVmLookupByName.TryGetValue(nameKey, out sqlVmInventory);
+        }
 
+        var baseRow = BuildSingleResourceRow(group, first, vmInventory, retailVmPriceLookup);
+        if (baseRow is not null)
+        {
+            yield return baseRow;
+        }
+
+        // For VMs that run SQL Server, also emit a dedicated SQL VM row with SQL licensing info.
+        if (sqlVmInventory is not null && !string.IsNullOrWhiteSpace(sqlVmInventory.ResourceId))
+        {
+            yield return BuildSqlVmRow(first, vmInventory, sqlVmInventory);
+        }
+    }
+
+    private static HybridBenefitResourceDto? BuildSingleResourceRow(
+        IGrouping<string, CostFact> group,
+        CostFact first,
+        AzureInventory? inventory,
+        IReadOnlyDictionary<string, RetailVmPriceBaseline> retailVmPriceLookup)
+    {
         var resourceType = inventory?.ResourceType ?? first.ResourceType;
         var resourceFamily = ResolveResourceFamily(
             resourceType,
@@ -154,6 +197,12 @@ public class AdvisorQueryService : IAdvisorQueryService
         var recommendationScore = ResolveRecommendationScore(annualSavings, resourceFamily, hybridBenefitEnabled);
         var recommendationLabel = ResolveRecommendationLabel(annualSavings);
 
+        // For Windows VMs extract edition from the OS version string (e.g. "Datacenter");
+        // for SQL-family resources use the SqlEdition field from inventory.
+        var edition = string.Equals(resourceFamily, "Windows VM", StringComparison.OrdinalIgnoreCase)
+            ? ExtractWindowsEdition(inventory?.OperatingSystem)
+            : inventory?.SqlEdition;
+
         return new HybridBenefitResourceDto(
             group.Key,
             first.ResourceName,
@@ -167,8 +216,9 @@ public class AdvisorQueryService : IAdvisorQueryService
             inventory?.LicenseType,
             hybridBenefitEnabled,
             resourceFamily,
-            inventory?.SqlEdition,
+            edition,
             inventory?.SqlServiceTier,
+            inventory?.OperatingSystem,
             currentCost,
             estimatedCostWithoutAhb,
             savings,
@@ -177,6 +227,36 @@ public class AdvisorQueryService : IAdvisorQueryService
             recommendationScore,
             recommendationLabel,
             inventory?.LastInventoryDateUtc);
+    }
+
+    private static HybridBenefitResourceDto BuildSqlVmRow(
+        CostFact first,
+        AzureInventory? vmInventory,
+        AzureInventory sqlVmInventory)
+    {
+        var hybridBenefitEnabled = sqlVmInventory.HybridBenefitEnabled
+            || string.Equals(sqlVmInventory.LicenseType, "AHUB", StringComparison.OrdinalIgnoreCase);
+
+        return new HybridBenefitResourceDto(
+            sqlVmInventory.ResourceId,
+            first.ResourceName,
+            sqlVmInventory.ResourceType,
+            sqlVmInventory.SubscriptionName ?? first.SubscriptionName,
+            sqlVmInventory.ResourceGroup ?? first.ResourceGroup,
+            sqlVmInventory.Location ?? first.RegionName,
+            vmInventory?.Sku,
+            vmInventory?.VCpuCount,
+            vmInventory?.MemoryGB,
+            sqlVmInventory.LicenseType,
+            hybridBenefitEnabled,
+            "SQL VM",
+            sqlVmInventory.SqlEdition,
+            sqlVmInventory.SqlServiceTier,
+            null,
+            0m, 0m, 0m, 0m, 0m,
+            25,
+            "N/A",
+            sqlVmInventory.LastInventoryDateUtc);
     }
 
     private async Task<IReadOnlyDictionary<string, RetailVmPriceBaseline>> BuildRetailVmPriceLookupAsync(CancellationToken cancellationToken)
@@ -439,4 +519,20 @@ public class AdvisorQueryService : IAdvisorQueryService
     }
 
     private static decimal RoundMoney(decimal value) => decimal.Round(value, 2);
+
+    /// <summary>
+    /// Extracts the Windows edition from an OS version string stored in OperatingSystem.
+    /// Examples:
+    ///   "WindowsServer 2022-datacenter-azure-edition" → "Datacenter"
+    ///   "2019-Datacenter"                             → "Datacenter"
+    ///   "Windows"                                     → null
+    /// </summary>
+    private static string? ExtractWindowsEdition(string? osVersion)
+    {
+        if (string.IsNullOrWhiteSpace(osVersion)) return null;
+        var match = WindowsEditionPattern.Match(osVersion);
+        if (!match.Success) return null;
+        var raw = match.Groups[1].Value;
+        return char.ToUpperInvariant(raw[0]) + raw[1..].ToLowerInvariant();
+    }
 }

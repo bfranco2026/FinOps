@@ -1,25 +1,18 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
-  HostListener,
-  OnDestroy,
-  ViewChild,
   computed,
   effect,
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { ECharts, EChartsCoreOption } from 'echarts';
 import { AdvisorApiService } from '../../core/services/advisor-api.service';
 import {
   HybridBenefitDashboard,
-  HybridBenefitFamilyBreakdown,
   HybridBenefitQueryParameters,
   HybridBenefitResourceRow,
 } from '../../core/models/advisor.models';
@@ -37,18 +30,16 @@ interface MonthOption {
 @Component({
   selector: 'app-advisor-dashboard',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, DecimalPipe],
+  imports: [CommonModule],
   templateUrl: './advisor-dashboard.component.html',
   styleUrl: './advisor-dashboard.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
+export class AdvisorDashboardComponent {
   private readonly advisorApi = inject(AdvisorApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private chartRenderFrameId: number | null = null;
-  private advisorChart?: ECharts;
   private lastAppliedQueryParams = '';
   private requestId = 0;
 
@@ -77,20 +68,13 @@ export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
 
   readonly monthOptions: MonthOption[] = this.buildMonthOptions();
 
-  @ViewChild('advisorChart', { static: false }) advisorChartElement?: ElementRef<HTMLDivElement>;
-
-  readonly summary = computed(() => this.dashboard()?.summary ?? null);
-  readonly families = computed(() => this.dashboard()?.families ?? []);
   readonly resources = computed(() => this.dashboard()?.resources ?? []);
-  readonly topRecommendations = computed(() => this.dashboard()?.topRecommendations ?? []);
   readonly subscriptionOptions = computed(() => {
     const subscriptions = this.dashboard()?.subscriptions ?? [];
     return [{ label: 'All', value: 'all' }, ...subscriptions.map((subscription) => ({ label: subscription, value: subscription }))];
   });
   readonly visibleResources = computed(() => this.resources());
   readonly visibleResourceCount = computed(() => this.visibleResources().length);
-  readonly visibleRecommendationCount = computed(() => this.topRecommendations().length);
-  readonly selectedMonthLabel = computed(() => this.formatMonthLabel(this.selectedBillingPeriod()));
 
   constructor() {
     this.hydrateFromQueryParams();
@@ -103,31 +87,6 @@ export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
       void this.loadDashboard();
     });
 
-    effect(() => {
-      this.dashboard();
-      this.scheduleChartRender();
-    });
-  }
-
-  ngAfterViewInit(): void {
-    effect(() => {
-      this.visibleResources();
-      this.scheduleChartRender();
-    });
-  }
-
-  ngOnDestroy(): void {
-    if (this.chartRenderFrameId !== null) {
-      cancelAnimationFrame(this.chartRenderFrameId);
-      this.chartRenderFrameId = null;
-    }
-
-    this.advisorChart?.dispose();
-  }
-
-  @HostListener('window:resize')
-  onWindowResize(): void {
-    this.advisorChart?.resize();
   }
 
   onSubscriptionChange(value: string): void {
@@ -142,11 +101,10 @@ export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
     this.selectedAhbState.set(value);
   }
 
-  onMonthChange(value: string): void {
-    this.selectedBillingPeriod.set(value);
+  onMonthChange(_value: string): void {
+    // billing month filter removed from UI
   }
 
-  trackByFamily = (_: number, item: HybridBenefitFamilyBreakdown) => item.resourceFamily;
   trackByResource = (_: number, item: HybridBenefitResourceRow) => item.resourceId;
   trackBySubscription = (_: number, item: FilterOption) => item.value;
   trackByMonth = (_: number, item: MonthOption) => item.key;
@@ -215,80 +173,6 @@ export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  private scheduleChartRender(): void {
-    if (this.chartRenderFrameId !== null) {
-      cancelAnimationFrame(this.chartRenderFrameId);
-    }
-
-    this.chartRenderFrameId = requestAnimationFrame(() => {
-      this.chartRenderFrameId = null;
-      void this.renderChart();
-    });
-  }
-
-  private async renderChart(): Promise<void> {
-    try {
-      const element = this.advisorChartElement?.nativeElement;
-      const families = this.families();
-
-      if (!element || element.clientWidth === 0 || element.clientHeight === 0) {
-        return;
-      }
-
-      const echartsLib = await import('echarts');
-      this.advisorChart = echartsLib.getInstanceByDom(element) ?? echartsLib.init(element);
-
-      if (families.length === 0) {
-        this.advisorChart.clear();
-        return;
-      }
-
-      const option: EChartsCoreOption = {
-        color: ['#182090', '#60b0e0', '#c0a0c8'],
-        tooltip: {
-          trigger: 'axis',
-          formatter: (params: Array<{ axisValue?: string; marker?: string; seriesName?: string; value?: number }>) => {
-            if (!Array.isArray(params) || params.length === 0) {
-              return '';
-            }
-
-            let output = `${String(params[0].axisValue ?? '')}<br/>`;
-            params.forEach((item) => {
-              output += `${String(item.marker ?? '')} ${String(item.seriesName ?? '')}: ${this.formatCurrency(Number(item.value ?? 0))}<br/>`;
-            });
-            return output;
-          },
-        },
-        legend: { bottom: 0 },
-        grid: { top: 40, bottom: 70, left: 60, right: 20 },
-        xAxis: { type: 'category', data: families.map((family) => family.resourceFamily) },
-        yAxis: { type: 'value' },
-        series: [
-          {
-            name: 'Current cost',
-            type: 'bar',
-            data: families.map((family) => family.currentCost),
-          },
-          {
-            name: 'Without AHB',
-            type: 'bar',
-            data: families.map((family) => family.estimatedCostWithoutAhb),
-          },
-          {
-            name: 'Savings',
-            type: 'bar',
-            data: families.map((family) => family.savings),
-          },
-        ],
-      };
-
-      this.advisorChart.setOption(option, true);
-      this.advisorChart.resize();
-    } catch (error) {
-      console.error('Advisor chart render failed:', error);
-    }
-  }
-
   private buildApiQuery(): HybridBenefitQueryParameters {
     return {
       billingPeriod: this.selectedBillingPeriod().replace('-', ''),
@@ -343,9 +227,5 @@ export class AdvisorDashboardComponent implements AfterViewInit, OnDestroy {
   private getCurrentMonthKey(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }
-
-  private formatCurrency(value: number): string {
-    return value.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   }
 }

@@ -329,6 +329,8 @@ resources
 | extend vmSize = tostring(properties.hardwareProfile.vmSize)
 | extend licenseType = tostring(properties.licenseType)
 | extend osType = tostring(properties.storageProfile.osDisk.osType)
+| extend osOffer = tostring(properties.storageProfile.imageReference.offer)
+| extend osSku = tostring(properties.storageProfile.imageReference.sku)
 | extend resourceGroup = extract(@'/resourceGroups/([^/]+)/', 1, id)
 | project
     ResourceId = id,
@@ -343,7 +345,10 @@ resources
     MemoryGB = int(null),
     LicenseType = licenseType,
     HybridBenefitEnabled = iif(licenseType == 'Windows_Server', true, false),
-    OperatingSystem = osType,
+    OperatingSystem = case(
+        isnotempty(osOffer) and isnotempty(osSku), strcat(osOffer, ' ', osSku),
+        isnotempty(osSku), osSku,
+        osType),
     SqlEdition = '',
     SqlServiceTier = ''
 """,

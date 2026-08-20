@@ -43,6 +43,7 @@ public sealed record HybridBenefitResourceDto(
     string ResourceFamily,
     string? SqlEdition,
     string? SqlServiceTier,
+    string? OperatingSystem,
     decimal CurrentCost,
     decimal EstimatedCostWithoutAhb,
     decimal Savings,
