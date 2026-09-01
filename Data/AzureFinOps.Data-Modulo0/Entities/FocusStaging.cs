@@ -62,6 +62,14 @@ public class FocusStaging
     public string? CommitmentDiscountName { get; set; }
     public string? CommitmentDiscountType { get; set; }
     public string? CommitmentDiscountCategory { get; set; }
+    public string? CommitmentDiscountStatus { get; set; }
+    public string? CommitmentDiscountQuantity { get; set; }
+    public string? CommitmentDiscountUnit { get; set; }
+
+    // SKU / modelo de preco
+    public string? SkuId { get; set; }
+    public string? SkuPriceId { get; set; }
+    public string? PricingCategory { get; set; }
 
     // Provedor / publicador
     public string? ProviderName { get; set; }

@@ -51,8 +51,16 @@ public class CostFactConfiguration : IEntityTypeConfiguration<CostFact>
         b.Property(x => x.PricingUnit).HasMaxLength(128);
 
         b.Property(x => x.CommitmentDiscountId).HasMaxLength(512);
+        b.Property(x => x.CommitmentDiscountName).HasMaxLength(256);
         b.Property(x => x.CommitmentDiscountType).HasMaxLength(128);
         b.Property(x => x.CommitmentDiscountCategory).HasMaxLength(128);
+        b.Property(x => x.CommitmentDiscountStatus).HasMaxLength(32);
+        b.Property(x => x.CommitmentDiscountQuantity).HasColumnType("decimal(38,10)");
+        b.Property(x => x.CommitmentDiscountUnit).HasMaxLength(64);
+
+        b.Property(x => x.SkuId).HasMaxLength(256);
+        b.Property(x => x.SkuPriceId).HasMaxLength(256);
+        b.Property(x => x.PricingCategory).HasMaxLength(64);
 
         b.Property(x => x.TagEnvironment).HasColumnName("Tag_Environment").HasMaxLength(128);
         b.Property(x => x.TagApplication).HasColumnName("Tag_Application").HasMaxLength(128);
@@ -86,6 +94,10 @@ public class CostFactConfiguration : IEntityTypeConfiguration<CostFact>
         b.HasIndex(x => new { x.TagApplication, x.ChargePeriodStart })
             .HasDatabaseName("IX_CostFact_TagApp")
             .IncludeProperties(x => new { x.BilledCost, x.EffectiveCost });
+
+        b.HasIndex(x => new { x.CommitmentDiscountId, x.ChargePeriodStart })
+            .HasDatabaseName("IX_CostFact_Commitment")
+            .IncludeProperties(x => new { x.ResourceId, x.EffectiveCost, x.ListCost, x.CommitmentDiscountStatus });
 
         // Dedupe por hash (idempotencia) - unico e filtrado
         b.HasIndex(x => x.RowHash)

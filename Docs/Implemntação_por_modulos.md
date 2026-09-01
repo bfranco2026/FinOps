@@ -237,6 +237,30 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 - Reservas e Savings Plans contratados, cobertura e taxa de economia efetiva.
 - Usa `CommitmentDiscountId` do FOCUS (`BilledCost` vs `EffectiveCost`).
 
+**Implementado (V1):**
+- Fonte primária: o próprio export FOCUS. Além de `CommitmentDiscountId`, o coletor
+  passou a persistir `CommitmentDiscountName`, `CommitmentDiscountStatus` (Used/Unused),
+  `CommitmentDiscountQuantity`, `CommitmentDiscountUnit`, `SkuId`, `SkuPriceId` e
+  `PricingCategory` — isso já entrega o mapeamento Reserva → Recurso no grão diário,
+  sem depender de download manual de CSV.
+- Fonte complementar: `Microsoft.Capacity/reservations` e
+  `Microsoft.BillingBenefits/savingsPlans` alimentam `cost.AzureCommitment` com o que o
+  FOCUS não expõe (vencimento, termo, renovação, quantidade contratada, instance
+  flexibility e utilização agregada 1/7/30 dias do portal).
+- Views: `cost.vw_CommitmentCoverage`, `cost.vw_CommitmentUtilization` e
+  `cost.vw_UncoveredComputeResources`. O inventário reutiliza `cost.AzureInventory`
+  (Módulo 5), sem criar uma tabela de recursos paralela.
+- API: `/api/v1/commitments`, `/api/v1/commitments/resources` e
+  `/api/v1/commitments/uncovered-resources`.
+- Frontend: rota `/reservations-dashboard` com KPIs, tabela de commitments com barra de
+  utilização, drill-down dos recursos consumidores (Exact Match vs Flexibility), painéis
+  de subutilizadas, expirando em 90 dias e VMs sem cobertura.
+
+**Pré-requisito de permissão:** reservas são recursos *tenant-level* com RBAC próprio e
+não herdam permissão de subscription. Reader + Cost Management Reader **não** bastam; é
+necessário **Reservations Reader em escopo de tenant**. Sem essa role a coleta é ignorada
+com warning e o dashboard opera apenas com os dados FOCUS.
+
 ### Módulo 8 — Consulta Avançada
 - Filtros dinâmicos (tag, região, serviço, período), export para Excel/CSV.
 

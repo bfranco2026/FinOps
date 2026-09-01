@@ -22,6 +22,140 @@ namespace AzureFinOps.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("AzureFinOps.Data.Entities.AzureCommitment", b =>
+                {
+                    b.Property<string>("CommitmentId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("AppliedScopeType")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("BenefitKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("BillingPlan")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal?>("CommitmentAmount")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<string>("CommitmentArmId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("CommitmentCurrency")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("CommitmentGrain")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("CommitmentName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("CommitmentOrderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DisplayProvisioningState")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("EffectiveDateUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime?>("ExpiryDateUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("InstanceFlexibility")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("LastSyncUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("ProvisioningState")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("PurchaseDateUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RegionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("RegionName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("Renew")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RenewDestinationArmId")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("RenewSourceArmId")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("ReservedResourceType")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SkuName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal?>("Utilization1DPercent")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<decimal?>("Utilization30DPercent")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<decimal?>("Utilization7DPercent")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<string>("UtilizationTrend")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("CommitmentId");
+
+                    b.HasIndex("BenefitKind")
+                        .HasDatabaseName("IX_AzureCommitment_BenefitKind");
+
+                    b.HasIndex("CommitmentArmId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AzureCommitment_ArmId");
+
+                    b.HasIndex("ExpiryDateUtc")
+                        .HasDatabaseName("IX_AzureCommitment_ExpiryDateUtc");
+
+                    b.ToTable("AzureCommitment", "cost");
+                });
+
             modelBuilder.Entity("AzureFinOps.Data.Entities.AzureInventory", b =>
                 {
                     b.Property<string>("ResourceId")
@@ -226,9 +360,24 @@ namespace AzureFinOps.Data.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
 
+                    b.Property<string>("CommitmentDiscountName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal?>("CommitmentDiscountQuantity")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<string>("CommitmentDiscountStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<string>("CommitmentDiscountType")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CommitmentDiscountUnit")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<decimal?>("ContractedCost")
                         .HasColumnType("decimal(38,10)");
@@ -243,6 +392,10 @@ namespace AzureFinOps.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2(3)")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("PricingCategory")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<decimal?>("PricingQuantity")
                         .HasColumnType("decimal(38,10)");
@@ -287,6 +440,14 @@ namespace AzureFinOps.Data.Migrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("ServiceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuPriceId")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
@@ -338,6 +499,11 @@ namespace AzureFinOps.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_CostFact_RowHash")
                         .HasFilter("[RowHash] IS NOT NULL");
+
+                    b.HasIndex("CommitmentDiscountId", "ChargePeriodStart")
+                        .HasDatabaseName("IX_CostFact_Commitment");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CommitmentDiscountId", "ChargePeriodStart"), new[] { "ResourceId", "EffectiveCost", "ListCost", "CommitmentDiscountStatus" });
 
                     b.HasIndex("ResourceGroup", "ChargePeriodStart")
                         .HasDatabaseName("IX_CostFact_ResourceGroup");
@@ -418,8 +584,17 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<string>("CommitmentDiscountName")
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("CommitmentDiscountQuantity")
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("CommitmentDiscountStatus")
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<string>("CommitmentDiscountType")
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CommitmentDiscountUnit")
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("ConsumedQuantity")
                         .HasColumnType("nvarchar(64)");
@@ -449,6 +624,9 @@ namespace AzureFinOps.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2(3)")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("PricingCategory")
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("PricingQuantity")
                         .HasColumnType("nvarchar(64)");
@@ -481,6 +659,12 @@ namespace AzureFinOps.Data.Migrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("ServiceName")
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuId")
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuPriceId")
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("SourceBlobPath")

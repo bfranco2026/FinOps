@@ -68,6 +68,11 @@ RETAIL_PRICES_CURRENCY = os.getenv("RETAIL_PRICES_CURRENCY", "USD")
 RETAIL_PRICES_PAGE_SIZE = int(os.getenv("RETAIL_PRICES_PAGE_SIZE", "1000"))
 RETAIL_PRICES_API_URL = "https://prices.azure.com/api/retail/prices"
 
+COMMITMENTS_ENABLED = os.getenv("COMMITMENTS_ENABLED", "1") == "1"
+COMMITMENT_TABLE = "cost.AzureCommitment"
+RESERVATIONS_API_VERSION = os.getenv("RESERVATIONS_API_VERSION", "2022-11-01")
+SAVINGS_PLANS_API_VERSION = os.getenv("SAVINGS_PLANS_API_VERSION", "2022-11-01")
+
 # Colunas FOCUS que queremos persistir no staging (subset pratico).
 # Se o export trouxer nomes ligeiramente diferentes por versao, o mapeamento
 # em COLUMN_ALIASES resolve.
@@ -85,6 +90,8 @@ FOCUS_COLUMNS = [
     "ListUnitPrice", "ContractedUnitPrice",
     "CommitmentDiscountId", "CommitmentDiscountName",
     "CommitmentDiscountType", "CommitmentDiscountCategory",
+    "CommitmentDiscountStatus", "CommitmentDiscountQuantity", "CommitmentDiscountUnit",
+    "SkuId", "SkuPriceId", "PricingCategory",
     "ProviderName", "PublisherName", "InvoiceIssuerName",
     "Tags",
 ]
@@ -828,6 +835,255 @@ def sync_retail_prices(conn) -> int:
     return total
 
 
+# -----------------------------------------------------------------------------
+# Commitments (Reservations / Savings Plans) - Modulo 7
+# -----------------------------------------------------------------------------
+def arm_get_all(url: str, bearer_token: str) -> List[dict]:
+    """Percorre um endpoint ARM paginado por nextLink e devolve todos os itens."""
+    items: List[dict] = []
+    next_url: str | None = url
+
+    while next_url:
+        req = urllib.request.Request(
+            next_url,
+            headers={
+                "Authorization": f"Bearer {bearer_token}",
+                "Content-Type": "application/json",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="ignore")
+            raise RuntimeError(f"ARM GET falhou ({exc.code}) em {next_url}: {body}") from exc
+
+        items.extend(payload.get("value") or [])
+        next_url = payload.get("nextLink")
+
+    return items
+
+
+def parse_arm_datetime(value) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        try:
+            parsed = datetime.fromisoformat(text[:10])
+        except ValueError:
+            return None
+
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def extract_utilization(utilization: dict | None) -> dict[int, float | None]:
+    """Mapeia utilization.aggregates para {grain_em_dias: valor}."""
+    result: dict[int, float | None] = {1: None, 7: None, 30: None}
+    for aggregate in (utilization or {}).get("aggregates") or []:
+        try:
+            grain = int(float(aggregate.get("grain")))
+        except (TypeError, ValueError):
+            continue
+        if grain in result:
+            try:
+                result[grain] = float(aggregate.get("value"))
+            except (TypeError, ValueError):
+                result[grain] = None
+    return result
+
+
+def collect_reservation_rows(bearer_token: str, synced_at: datetime) -> List[dict]:
+    url = (
+        "https://management.azure.com/providers/Microsoft.Capacity/reservations"
+        f"?api-version={urllib.parse.quote(RESERVATIONS_API_VERSION)}&refreshSummary=true"
+    )
+    rows: List[dict] = []
+
+    for item in arm_get_all(url, bearer_token):
+        props = item.get("properties") or {}
+        arm_id = item.get("id")
+        if not arm_id:
+            continue
+
+        # name vem como "<reservationOrderId>/<reservationId>"
+        composite = str(item.get("name") or "")
+        order_id, _, reservation_id = composite.partition("/")
+        utilization = extract_utilization(props.get("utilization"))
+
+        rows.append({
+            "CommitmentId": reservation_id or composite or arm_id,
+            "CommitmentArmId": arm_id,
+            "BenefitKind": "Reservation",
+            "CommitmentOrderId": order_id or None,
+            "CommitmentName": props.get("displayName"),
+            "SkuName": (item.get("sku") or {}).get("name"),
+            "ReservedResourceType": props.get("reservedResourceType"),
+            "RegionId": item.get("location"),
+            "RegionName": item.get("location"),
+            "Quantity": props.get("quantity"),
+            "CommitmentAmount": None,
+            "CommitmentGrain": None,
+            "CommitmentCurrency": None,
+            "Term": props.get("term"),
+            "BillingPlan": props.get("billingPlan"),
+            "AppliedScopeType": props.get("userFriendlyAppliedScopeType") or props.get("appliedScopeType"),
+            "InstanceFlexibility": props.get("instanceFlexibility"),
+            "ProvisioningState": props.get("provisioningState"),
+            "DisplayProvisioningState": props.get("displayProvisioningState"),
+            "Archived": bool(props.get("archived")),
+            "PurchaseDateUtc": parse_arm_datetime(props.get("purchaseDateTime") or props.get("purchaseDate")),
+            "EffectiveDateUtc": parse_arm_datetime(props.get("effectiveDateTime") or props.get("benefitStartTime")),
+            "ExpiryDateUtc": parse_arm_datetime(props.get("expiryDateTime") or props.get("expiryDate")),
+            "Renew": bool(props.get("renew")),
+            "RenewSourceArmId": props.get("renewSource"),
+            "RenewDestinationArmId": props.get("renewDestination"),
+            "Utilization1DPercent": utilization[1],
+            "Utilization7DPercent": utilization[7],
+            "Utilization30DPercent": utilization[30],
+            "UtilizationTrend": (props.get("utilization") or {}).get("trend"),
+            "LastSyncUtc": synced_at,
+        })
+
+    return rows
+
+
+def collect_savings_plan_rows(bearer_token: str, synced_at: datetime) -> List[dict]:
+    url = (
+        "https://management.azure.com/providers/Microsoft.BillingBenefits/savingsPlans"
+        f"?api-version={urllib.parse.quote(SAVINGS_PLANS_API_VERSION)}"
+    )
+    rows: List[dict] = []
+
+    for item in arm_get_all(url, bearer_token):
+        props = item.get("properties") or {}
+        arm_id = item.get("id")
+        if not arm_id:
+            continue
+
+        composite = str(item.get("name") or "")
+        order_id, _, plan_id = composite.partition("/")
+        commitment = props.get("commitment") or {}
+        utilization = extract_utilization(props.get("utilization"))
+
+        rows.append({
+            "CommitmentId": plan_id or composite or arm_id,
+            "CommitmentArmId": arm_id,
+            "BenefitKind": "SavingsPlan",
+            "CommitmentOrderId": order_id or None,
+            "CommitmentName": props.get("displayName"),
+            "SkuName": (item.get("sku") or {}).get("name"),
+            "ReservedResourceType": "Compute",
+            "RegionId": item.get("location"),
+            "RegionName": item.get("location"),
+            "Quantity": None,
+            "CommitmentAmount": commitment.get("amount"),
+            "CommitmentGrain": commitment.get("grain"),
+            "CommitmentCurrency": commitment.get("currencyCode"),
+            "Term": props.get("term"),
+            "BillingPlan": props.get("billingPlan"),
+            "AppliedScopeType": props.get("userFriendlyAppliedScopeType") or props.get("appliedScopeType"),
+            "InstanceFlexibility": None,
+            "ProvisioningState": props.get("provisioningState"),
+            "DisplayProvisioningState": props.get("displayProvisioningState"),
+            "Archived": False,
+            "PurchaseDateUtc": parse_arm_datetime(props.get("purchaseDateTime")),
+            "EffectiveDateUtc": parse_arm_datetime(props.get("effectiveDateTime") or props.get("benefitStartTime")),
+            "ExpiryDateUtc": parse_arm_datetime(props.get("expiryDateTime")),
+            "Renew": bool(props.get("renew")),
+            "RenewSourceArmId": props.get("renewSource"),
+            "RenewDestinationArmId": props.get("renewDestination"),
+            "Utilization1DPercent": utilization[1],
+            "Utilization7DPercent": utilization[7],
+            "Utilization30DPercent": utilization[30],
+            "UtilizationTrend": (props.get("utilization") or {}).get("trend"),
+            "LastSyncUtc": synced_at,
+        })
+
+    return rows
+
+
+COMMITMENT_COLUMNS = [
+    "CommitmentId", "CommitmentArmId", "BenefitKind", "CommitmentOrderId", "CommitmentName",
+    "SkuName", "ReservedResourceType", "RegionId", "RegionName", "Quantity",
+    "CommitmentAmount", "CommitmentGrain", "CommitmentCurrency",
+    "Term", "BillingPlan", "AppliedScopeType", "InstanceFlexibility",
+    "ProvisioningState", "DisplayProvisioningState", "Archived",
+    "PurchaseDateUtc", "EffectiveDateUtc", "ExpiryDateUtc",
+    "Renew", "RenewSourceArmId", "RenewDestinationArmId",
+    "Utilization1DPercent", "Utilization7DPercent", "Utilization30DPercent", "UtilizationTrend",
+    "LastSyncUtc",
+]
+
+
+def bulk_upsert_commitments(conn, rows: List[dict]) -> int:
+    if not rows:
+        return 0
+
+    cur = conn.cursor()
+    col_list = ", ".join(COMMITMENT_COLUMNS)
+    update_set = ",\n        ".join(
+        f"{col} = source.{col}" for col in COMMITMENT_COLUMNS if col != "CommitmentId"
+    )
+    insert_values = ", ".join(f"source.{col}" for col in COMMITMENT_COLUMNS)
+    merge_sql = f"""
+MERGE {COMMITMENT_TABLE} AS target
+USING (VALUES ({", ".join("?" for _ in COMMITMENT_COLUMNS)})) AS source ({col_list})
+ON target.CommitmentId = source.CommitmentId
+WHEN MATCHED THEN
+    UPDATE SET
+        {update_set}
+WHEN NOT MATCHED THEN
+    INSERT ({col_list}) VALUES ({insert_values});
+"""
+
+    total = 0
+    for row in rows:
+        cur.execute(merge_sql, tuple(row.get(col) for col in COMMITMENT_COLUMNS))
+        total += 1
+
+    conn.commit()
+    return total
+
+
+def sync_commitments(conn) -> int:
+    if not COMMITMENTS_ENABLED:
+        log.info("Commitment sync skipped (COMMITMENTS_ENABLED=0).")
+        return 0
+
+    log.info("Iniciando coleta de Reservations e Savings Plans.")
+    bearer_token = get_azure_management_token()
+    synced_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    rows: List[dict] = []
+
+    # Reservas e savings plans sao recursos tenant-level: exigem Reservations
+    # Reader. Sem a role, a coleta e ignorada e o dashboard opera so com FOCUS.
+    try:
+        reservations = collect_reservation_rows(bearer_token, synced_at)
+        log.info("Reservations coletadas: %d.", len(reservations))
+        rows.extend(reservations)
+    except RuntimeError as ex:
+        log.warning("Reservations nao coletadas (verifique a role Reservations Reader): %s", ex)
+
+    try:
+        savings_plans = collect_savings_plan_rows(bearer_token, synced_at)
+        log.info("Savings Plans coletados: %d.", len(savings_plans))
+        rows.extend(savings_plans)
+    except RuntimeError as ex:
+        log.warning("Savings Plans nao coletados (verifique as permissoes de billing benefits): %s", ex)
+
+    total = bulk_upsert_commitments(conn, rows)
+    log.info("Commitments sincronizados: %d linha(s).", total)
+    return total
+
+
 def find_manifests(container_client, directory: str):
     """Retorna todos os manifest.json encontrados no prefixo, ordenados por data."""
     manifests = []
@@ -1033,6 +1289,8 @@ def main():
         inventory_error = 0
         retail_error = 0
         retail_rows = 0
+        commitment_error = 0
+        commitment_rows = 0
         errors: List[Tuple[str, str]] = []
 
         for manifest_path in manifest_paths:
@@ -1131,9 +1389,18 @@ def main():
             retail_error += 1
             errors.append(("AzureRetailPriceApi", err_msg))
 
+        try:
+            commitment_rows = sync_commitments(conn)
+            log.info("Resumo dos commitments: rows=%d", commitment_rows)
+        except Exception as ex:  # noqa: BLE001
+            err_msg = f"{type(ex).__name__}: {str(ex)}"
+            log.error("Falha na coleta de commitments: %s", err_msg)
+            commitment_error += 1
+            errors.append(("AzureCommitmentApi", err_msg))
+
         duration = datetime.now(timezone.utc) - started_at
         log.info(
-            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, retailError=%d, retailRows=%d, rows=%d, duracao=%s",
+            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, retailError=%d, retailRows=%d, commitmentError=%d, commitmentRows=%d, rows=%d, duracao=%s",
             manifests_total,
             manifests_with_parts,
             manifests_without_parts,
@@ -1144,19 +1411,22 @@ def main():
             inventory_error,
             retail_error,
             retail_rows,
+            commitment_error,
+            commitment_rows,
             rows_total,
             str(duration).split(".")[0],
         )
 
-        if blobs_error > 0 or inventory_error > 0 or retail_error > 0:
+        if blobs_error > 0 or inventory_error > 0 or retail_error > 0 or commitment_error > 0:
             log.warning("Erros na execucao (%d):", len(errors))
             for idx, (blob_path, err_msg) in enumerate(errors, start=1):
                 log.warning("  %d) %s -> %s", idx, blob_path, err_msg)
             log.warning(
-                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d retailErrors=%d",
+                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d retailErrors=%d commitmentErrors=%d",
                 blobs_error,
                 inventory_error,
                 retail_error,
+                commitment_error,
             )
             sys.exit(2)
         else:

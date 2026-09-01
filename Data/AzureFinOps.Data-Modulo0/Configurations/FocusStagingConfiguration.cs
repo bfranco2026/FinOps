@@ -59,6 +59,13 @@ public class FocusStagingConfiguration : IEntityTypeConfiguration<FocusStaging>
         b.Property(x => x.CommitmentDiscountName).HasColumnType("nvarchar(256)");
         b.Property(x => x.CommitmentDiscountType).HasColumnType("nvarchar(128)");
         b.Property(x => x.CommitmentDiscountCategory).HasColumnType("nvarchar(128)");
+        b.Property(x => x.CommitmentDiscountStatus).HasColumnType("nvarchar(32)");
+        b.Property(x => x.CommitmentDiscountQuantity).HasColumnType("nvarchar(64)");
+        b.Property(x => x.CommitmentDiscountUnit).HasColumnType("nvarchar(64)");
+
+        b.Property(x => x.SkuId).HasColumnType("nvarchar(256)");
+        b.Property(x => x.SkuPriceId).HasColumnType("nvarchar(256)");
+        b.Property(x => x.PricingCategory).HasColumnType("nvarchar(64)");
 
         b.Property(x => x.ProviderName).HasColumnType("nvarchar(128)");
         b.Property(x => x.PublisherName).HasColumnType("nvarchar(256)");

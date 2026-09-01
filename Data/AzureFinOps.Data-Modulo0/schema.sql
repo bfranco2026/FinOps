@@ -304,7 +304,13 @@ BEGIN
                 TRY_CONVERT(DECIMAL(38,10), s.PricingQuantity)           AS PricingQuantity,
                 s.PricingUnit,
 
-                s.CommitmentDiscountId, s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountId, s.CommitmentDiscountName,
+                s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountStatus,
+                TRY_CONVERT(DECIMAL(38,10), s.CommitmentDiscountQuantity)  AS CommitmentDiscountQuantity,
+                s.CommitmentDiscountUnit,
+
+                s.SkuId, s.SkuPriceId, s.PricingCategory,
 
                 JSON_VALUE(s.Tags, ''$.Environment'')                     AS Tag_Environment,
                 JSON_VALUE(s.Tags, ''$.Application'')                     AS Tag_Application,
@@ -366,8 +372,15 @@ BEGIN
             PricingQuantity,
             PricingUnit,
             CommitmentDiscountId,
+            CommitmentDiscountName,
             CommitmentDiscountType,
             CommitmentDiscountCategory,
+            CommitmentDiscountStatus,
+            CommitmentDiscountQuantity,
+            CommitmentDiscountUnit,
+            SkuId,
+            SkuPriceId,
+            PricingCategory,
             Tag_Environment,
             Tag_Application,
             Tag_CostCenter,
@@ -413,7 +426,10 @@ BEGIN
                     RegionId, RegionName,
                     BilledCost, EffectiveCost, ListCost, ContractedCost, BillingCurrency,
                     PricingQuantity, PricingUnit,
-                    CommitmentDiscountId, CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountId, CommitmentDiscountName,
+                    CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountStatus, CommitmentDiscountQuantity, CommitmentDiscountUnit,
+                    SkuId, SkuPriceId, PricingCategory,
                     Tag_Environment, Tag_Application, Tag_CostCenter, Tag_Owner, TagsJson,
                     SourceBlobPath, RowHash)
             VALUES (src.ChargePeriodStart, src.ChargePeriodEnd, src.BillingPeriod,
@@ -424,7 +440,10 @@ BEGIN
                     src.RegionId, src.RegionName,
                     src.BilledCost, src.EffectiveCost, src.ListCost, src.ContractedCost, src.BillingCurrency,
                     src.PricingQuantity, src.PricingUnit,
-                    src.CommitmentDiscountId, src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountId, src.CommitmentDiscountName,
+                    src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountStatus, src.CommitmentDiscountQuantity, src.CommitmentDiscountUnit,
+                    src.SkuId, src.SkuPriceId, src.PricingCategory,
                     src.Tag_Environment, src.Tag_Application, src.Tag_CostCenter, src.Tag_Owner, src.TagsJson,
                     src.SourceBlobPath, src.RowHash);
 
@@ -592,7 +611,13 @@ BEGIN
                 TRY_CONVERT(DECIMAL(38,10), s.PricingQuantity)           AS PricingQuantity,
                 s.PricingUnit,
 
-                s.CommitmentDiscountId, s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountId, s.CommitmentDiscountName,
+                s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountStatus,
+                TRY_CONVERT(DECIMAL(38,10), s.CommitmentDiscountQuantity)  AS CommitmentDiscountQuantity,
+                s.CommitmentDiscountUnit,
+
+                s.SkuId, s.SkuPriceId, s.PricingCategory,
 
                 JSON_VALUE(s.Tags, ''$.Environment'')                     AS Tag_Environment,
                 JSON_VALUE(s.Tags, ''$.Application'')                     AS Tag_Application,
@@ -654,8 +679,15 @@ BEGIN
             PricingQuantity,
             PricingUnit,
             CommitmentDiscountId,
+            CommitmentDiscountName,
             CommitmentDiscountType,
             CommitmentDiscountCategory,
+            CommitmentDiscountStatus,
+            CommitmentDiscountQuantity,
+            CommitmentDiscountUnit,
+            SkuId,
+            SkuPriceId,
+            PricingCategory,
             Tag_Environment,
             Tag_Application,
             Tag_CostCenter,
@@ -701,7 +733,10 @@ BEGIN
                     RegionId, RegionName,
                     BilledCost, EffectiveCost, ListCost, ContractedCost, BillingCurrency,
                     PricingQuantity, PricingUnit,
-                    CommitmentDiscountId, CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountId, CommitmentDiscountName,
+                    CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountStatus, CommitmentDiscountQuantity, CommitmentDiscountUnit,
+                    SkuId, SkuPriceId, PricingCategory,
                     Tag_Environment, Tag_Application, Tag_CostCenter, Tag_Owner, TagsJson,
                     SourceBlobPath, RowHash)
             VALUES (src.ChargePeriodStart, src.ChargePeriodEnd, src.BillingPeriod,
@@ -712,7 +747,10 @@ BEGIN
                     src.RegionId, src.RegionName,
                     src.BilledCost, src.EffectiveCost, src.ListCost, src.ContractedCost, src.BillingCurrency,
                     src.PricingQuantity, src.PricingUnit,
-                    src.CommitmentDiscountId, src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountId, src.CommitmentDiscountName,
+                    src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountStatus, src.CommitmentDiscountQuantity, src.CommitmentDiscountUnit,
+                    src.SkuId, src.SkuPriceId, src.PricingCategory,
                     src.Tag_Environment, src.Tag_Application, src.Tag_CostCenter, src.Tag_Owner, src.TagsJson,
                     src.SourceBlobPath, src.RowHash);
 
@@ -799,7 +837,13 @@ BEGIN
                 TRY_CONVERT(DECIMAL(38,10), s.PricingQuantity)           AS PricingQuantity,
                 s.PricingUnit,
 
-                s.CommitmentDiscountId, s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountId, s.CommitmentDiscountName,
+                s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountStatus,
+                TRY_CONVERT(DECIMAL(38,10), s.CommitmentDiscountQuantity)  AS CommitmentDiscountQuantity,
+                s.CommitmentDiscountUnit,
+
+                s.SkuId, s.SkuPriceId, s.PricingCategory,
 
                 JSON_VALUE(s.Tags, ''$.Environment'')                     AS Tag_Environment,
                 JSON_VALUE(s.Tags, ''$.Application'')                     AS Tag_Application,
@@ -861,8 +905,15 @@ BEGIN
             PricingQuantity,
             PricingUnit,
             CommitmentDiscountId,
+            CommitmentDiscountName,
             CommitmentDiscountType,
             CommitmentDiscountCategory,
+            CommitmentDiscountStatus,
+            CommitmentDiscountQuantity,
+            CommitmentDiscountUnit,
+            SkuId,
+            SkuPriceId,
+            PricingCategory,
             Tag_Environment,
             Tag_Application,
             Tag_CostCenter,
@@ -908,7 +959,10 @@ BEGIN
                     RegionId, RegionName,
                     BilledCost, EffectiveCost, ListCost, ContractedCost, BillingCurrency,
                     PricingQuantity, PricingUnit,
-                    CommitmentDiscountId, CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountId, CommitmentDiscountName,
+                    CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountStatus, CommitmentDiscountQuantity, CommitmentDiscountUnit,
+                    SkuId, SkuPriceId, PricingCategory,
                     Tag_Environment, Tag_Application, Tag_CostCenter, Tag_Owner, TagsJson,
                     SourceBlobPath, RowHash)
             VALUES (src.ChargePeriodStart, src.ChargePeriodEnd, src.BillingPeriod,
@@ -919,7 +973,10 @@ BEGIN
                     src.RegionId, src.RegionName,
                     src.BilledCost, src.EffectiveCost, src.ListCost, src.ContractedCost, src.BillingCurrency,
                     src.PricingQuantity, src.PricingUnit,
-                    src.CommitmentDiscountId, src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountId, src.CommitmentDiscountName,
+                    src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountStatus, src.CommitmentDiscountQuantity, src.CommitmentDiscountUnit,
+                    src.SkuId, src.SkuPriceId, src.PricingCategory,
                     src.Tag_Environment, src.Tag_Application, src.Tag_CostCenter, src.Tag_Owner, src.TagsJson,
                     src.SourceBlobPath, src.RowHash);
 
@@ -3007,6 +3064,760 @@ IF NOT EXISTS (
 BEGIN
     INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
     VALUES (N'20260819200237_AddAzureRetailPriceSnapshot', N'8.0.30');
+END;
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [CommitmentDiscountQuantity] nvarchar(64) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [CommitmentDiscountStatus] nvarchar(32) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [CommitmentDiscountUnit] nvarchar(64) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [PricingCategory] nvarchar(64) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [SkuId] nvarchar(256) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[Focus_Staging] ADD [SkuPriceId] nvarchar(256) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [CommitmentDiscountName] nvarchar(256) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [CommitmentDiscountQuantity] decimal(38,10) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [CommitmentDiscountStatus] nvarchar(32) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [CommitmentDiscountUnit] nvarchar(64) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [PricingCategory] nvarchar(64) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [SkuId] nvarchar(256) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    ALTER TABLE [cost].[CostFact] ADD [SkuPriceId] nvarchar(256) NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    CREATE TABLE [cost].[AzureCommitment] (
+        [CommitmentId] nvarchar(128) NOT NULL,
+        [CommitmentArmId] nvarchar(512) NOT NULL,
+        [BenefitKind] nvarchar(32) NOT NULL,
+        [CommitmentOrderId] nvarchar(128) NULL,
+        [CommitmentName] nvarchar(256) NULL,
+        [SkuName] nvarchar(256) NULL,
+        [ReservedResourceType] nvarchar(128) NULL,
+        [RegionId] nvarchar(128) NULL,
+        [RegionName] nvarchar(128) NULL,
+        [Quantity] int NULL,
+        [CommitmentAmount] decimal(38,10) NULL,
+        [CommitmentGrain] nvarchar(32) NULL,
+        [CommitmentCurrency] nvarchar(16) NULL,
+        [Term] nvarchar(16) NULL,
+        [BillingPlan] nvarchar(32) NULL,
+        [AppliedScopeType] nvarchar(64) NULL,
+        [InstanceFlexibility] nvarchar(16) NULL,
+        [ProvisioningState] nvarchar(64) NULL,
+        [DisplayProvisioningState] nvarchar(64) NULL,
+        [Archived] bit NOT NULL,
+        [PurchaseDateUtc] datetime2(3) NULL,
+        [EffectiveDateUtc] datetime2(3) NULL,
+        [ExpiryDateUtc] datetime2(3) NULL,
+        [Renew] bit NOT NULL,
+        [RenewSourceArmId] nvarchar(512) NULL,
+        [RenewDestinationArmId] nvarchar(512) NULL,
+        [Utilization1DPercent] decimal(9,4) NULL,
+        [Utilization7DPercent] decimal(9,4) NULL,
+        [Utilization30DPercent] decimal(9,4) NULL,
+        [UtilizationTrend] nvarchar(32) NULL,
+        [LastSyncUtc] datetime2(3) NOT NULL DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_AzureCommitment] PRIMARY KEY ([CommitmentId])
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    CREATE INDEX [IX_CostFact_Commitment] ON [cost].[CostFact] ([CommitmentDiscountId], [ChargePeriodStart]) INCLUDE ([ResourceId], [EffectiveCost], [ListCost], [CommitmentDiscountStatus]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    CREATE INDEX [IX_AzureCommitment_BenefitKind] ON [cost].[AzureCommitment] ([BenefitKind]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    CREATE INDEX [IX_AzureCommitment_ExpiryDateUtc] ON [cost].[AzureCommitment] ([ExpiryDateUtc]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_AzureCommitment_ArmId] ON [cost].[AzureCommitment] ([CommitmentArmId]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    -- Procedure: cost.usp_MergeStagingToFact
+    -- MERGE idempotente do staging (texto) para a fato (tipada).
+    -- - Converte tipos com TRY_CONVERT (tolerante a locale/decimal).
+    -- - Extrai ResourceGroup e tags.
+    -- - Dedupe via RowHash (SHA-256), garantindo idempotencia.
+    -- NOTA: CREATE/ALTER PROCEDURE deve ser a primeira instrucao de um batch T-SQL.
+    -- Como este script e embarcado via migrationBuilder.Sql() e o EF Core envolve
+    -- cada operacao num bloco IF/BEGIN...END ao gerar o script idempotente
+    -- (dotnet ef migrations script --idempotent), a instrucao CREATE OR ALTER e
+    -- executada dentro de SQL dinamico (EXEC) para nao violar essa regra.
+    EXEC(N'
+    CREATE OR ALTER PROCEDURE cost.usp_MergeStagingToFact
+        @SourceBlobPath NVARCHAR(1024) = NULL
+    AS
+    BEGIN
+        SET NOCOUNT ON;
+
+        DECLARE @CurrentManifestRunId NVARCHAR(200);
+
+        IF @SourceBlobPath IS NOT NULL
+        BEGIN
+            SELECT @CurrentManifestRunId = il.ManifestRunId
+            FROM cost.IngestionLog il
+            WHERE il.BlobPath = @SourceBlobPath;
+        END;
+
+        ;WITH src_raw AS
+        (
+            SELECT
+                TRY_CONVERT(DATE, LEFT(s.ChargePeriodStart, 10))          AS ChargePeriodStart,
+                TRY_CONVERT(DATE, LEFT(s.ChargePeriodEnd, 10))            AS ChargePeriodEnd,
+                CONVERT(CHAR(6), TRY_CONVERT(DATE, LEFT(s.BillingPeriodStart,10)), 112) AS BillingPeriod,
+
+                s.ProviderName                                            AS ProviderName,
+                s.SubAccountId                                            AS SubscriptionId,
+                s.SubAccountName                                          AS SubscriptionName,
+                cost.fn_ExtractResourceGroup(s.ResourceId)               AS ResourceGroup,
+                s.ResourceId, s.ResourceName, s.ResourceType,
+
+                s.ServiceCategory, s.ServiceName,
+                s.ChargeCategory, s.ChargeDescription,
+                s.RegionId, s.RegionName,
+
+                TRY_CONVERT(DECIMAL(38,10), s.BilledCost)                AS BilledCost,
+                TRY_CONVERT(DECIMAL(38,10), s.EffectiveCost)             AS EffectiveCost,
+                TRY_CONVERT(DECIMAL(38,10), s.ListCost)                  AS ListCost,
+                TRY_CONVERT(DECIMAL(38,10), s.ContractedCost)            AS ContractedCost,
+                s.BillingCurrency,
+
+                TRY_CONVERT(DECIMAL(38,10), s.PricingQuantity)           AS PricingQuantity,
+                s.PricingUnit,
+
+                s.CommitmentDiscountId, s.CommitmentDiscountName,
+                s.CommitmentDiscountType, s.CommitmentDiscountCategory,
+                s.CommitmentDiscountStatus,
+                TRY_CONVERT(DECIMAL(38,10), s.CommitmentDiscountQuantity)  AS CommitmentDiscountQuantity,
+                s.CommitmentDiscountUnit,
+
+                s.SkuId, s.SkuPriceId, s.PricingCategory,
+
+                JSON_VALUE(s.Tags, ''$.Environment'')                     AS Tag_Environment,
+                JSON_VALUE(s.Tags, ''$.Application'')                     AS Tag_Application,
+                JSON_VALUE(s.Tags, ''$.CostCenter'')                      AS Tag_CostCenter,
+                JSON_VALUE(s.Tags, ''$.Owner'')                           AS Tag_Owner,
+                s.Tags                                                   AS TagsJson,
+
+                s.SourceBlobPath,
+                HASHBYTES(''SHA2_256'',
+                    CONCAT(
+                        ISNULL(s.ChargePeriodStart,''''), ''|'',
+                        ISNULL(s.ResourceId,''''), ''|'',
+                        ISNULL(s.ChargeDescription,''''), ''|'',
+                        ISNULL(s.ServiceName,''''), ''|'',
+                        ISNULL(s.BilledCost,''''), ''|'',
+                        ISNULL(s.EffectiveCost,''''), ''|'',
+                        ISNULL(s.PricingQuantity,'''')
+                    )
+                )                                                        AS RowHash
+            FROM cost.Focus_Staging s
+            WHERE (@SourceBlobPath IS NULL OR s.SourceBlobPath = @SourceBlobPath)
+        ),
+        src_dedup AS
+        (
+            -- Evita duplicidade dentro do mesmo lote de staging: mesmo RowHash pode
+            -- aparecer mais de uma vez no export e causar violacao de UX_CostFact_RowHash.
+            SELECT *
+            FROM
+            (
+                SELECT
+                    r.*,
+                    ROW_NUMBER() OVER (PARTITION BY r.RowHash ORDER BY (SELECT 1)) AS rn
+                FROM src_raw r
+            ) d
+            WHERE d.rn = 1
+        )
+        SELECT
+            ChargePeriodStart,
+            ChargePeriodEnd,
+            BillingPeriod,
+            ProviderName,
+            SubscriptionId,
+            SubscriptionName,
+            ResourceGroup,
+            ResourceId,
+            ResourceName,
+            ResourceType,
+            ServiceCategory,
+            ServiceName,
+            ChargeCategory,
+            ChargeDescription,
+            RegionId,
+            RegionName,
+            BilledCost,
+            EffectiveCost,
+            ListCost,
+            ContractedCost,
+            BillingCurrency,
+            PricingQuantity,
+            PricingUnit,
+            CommitmentDiscountId,
+            CommitmentDiscountName,
+            CommitmentDiscountType,
+            CommitmentDiscountCategory,
+            CommitmentDiscountStatus,
+            CommitmentDiscountQuantity,
+            CommitmentDiscountUnit,
+            SkuId,
+            SkuPriceId,
+            PricingCategory,
+            Tag_Environment,
+            Tag_Application,
+            Tag_CostCenter,
+            Tag_Owner,
+            TagsJson,
+            SourceBlobPath,
+            RowHash
+        INTO #src
+        FROM src_dedup;
+
+        -- Azure FOCUS MonthToDate exports with OverwritePreviousReport replace the
+        -- previous snapshot for the same subscription and billing period. Keep rows
+        -- from the current manifest run (multi-part manifests share ManifestRunId)
+        -- and remove only older runs for the same logical period.
+        DELETE tgt
+        FROM cost.CostFact tgt
+        INNER JOIN (
+            SELECT DISTINCT
+                s.SubscriptionId,
+                s.BillingPeriod
+            FROM #src s
+            WHERE s.SubscriptionId IS NOT NULL
+              AND s.BillingPeriod IS NOT NULL
+        ) scope
+            ON scope.SubscriptionId = tgt.SubscriptionId
+           AND scope.BillingPeriod = tgt.BillingPeriod
+        LEFT JOIN cost.IngestionLog existing_run
+            ON existing_run.BlobPath = tgt.SourceBlobPath
+        WHERE @SourceBlobPath IS NOT NULL
+          AND (
+                @CurrentManifestRunId IS NULL
+                OR ISNULL(existing_run.ManifestRunId, '''') <> @CurrentManifestRunId
+          );
+
+        MERGE cost.CostFact AS tgt
+        USING #src AS src ON tgt.RowHash = src.RowHash
+        WHEN NOT MATCHED BY TARGET THEN
+            INSERT (ChargePeriodStart, ChargePeriodEnd, BillingPeriod,
+                    ProviderName,
+                    SubscriptionId, SubscriptionName, ResourceGroup,
+                    ResourceId, ResourceName, ResourceType,
+                    ServiceCategory, ServiceName, ChargeCategory, ChargeDescription,
+                    RegionId, RegionName,
+                    BilledCost, EffectiveCost, ListCost, ContractedCost, BillingCurrency,
+                    PricingQuantity, PricingUnit,
+                    CommitmentDiscountId, CommitmentDiscountName,
+                    CommitmentDiscountType, CommitmentDiscountCategory,
+                    CommitmentDiscountStatus, CommitmentDiscountQuantity, CommitmentDiscountUnit,
+                    SkuId, SkuPriceId, PricingCategory,
+                    Tag_Environment, Tag_Application, Tag_CostCenter, Tag_Owner, TagsJson,
+                    SourceBlobPath, RowHash)
+            VALUES (src.ChargePeriodStart, src.ChargePeriodEnd, src.BillingPeriod,
+                    src.ProviderName,
+                    src.SubscriptionId, src.SubscriptionName, src.ResourceGroup,
+                    src.ResourceId, src.ResourceName, src.ResourceType,
+                    src.ServiceCategory, src.ServiceName, src.ChargeCategory, src.ChargeDescription,
+                    src.RegionId, src.RegionName,
+                    src.BilledCost, src.EffectiveCost, src.ListCost, src.ContractedCost, src.BillingCurrency,
+                    src.PricingQuantity, src.PricingUnit,
+                    src.CommitmentDiscountId, src.CommitmentDiscountName,
+                    src.CommitmentDiscountType, src.CommitmentDiscountCategory,
+                    src.CommitmentDiscountStatus, src.CommitmentDiscountQuantity, src.CommitmentDiscountUnit,
+                    src.SkuId, src.SkuPriceId, src.PricingCategory,
+                    src.Tag_Environment, src.Tag_Application, src.Tag_CostCenter, src.Tag_Owner, src.TagsJson,
+                    src.SourceBlobPath, src.RowHash);
+
+        IF @SourceBlobPath IS NOT NULL
+            DELETE FROM cost.Focus_Staging WHERE SourceBlobPath = @SourceBlobPath;
+
+        DROP TABLE #src;
+    END
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    -- View: cost.vw_CommitmentCoverage
+    -- Modulo 7 - relaciona cada Reservation / Savings Plan com os recursos que
+    -- efetivamente consumiram o beneficio, no grao diario.
+    --
+    -- Origem: FOCUS ja entrega CommitmentDiscountId + ResourceId por dia; o
+    -- CommitmentDiscountStatus separa a parcela utilizada da ociosa. Os metadados
+    -- da reserva (SKU contratada, termo, vencimento) vem de cost.AzureCommitment.
+    --
+    -- CommitmentDiscountStatus pode vir nulo em exports FOCUS mais antigos; nesse
+    -- caso as linhas com commitment sao tratadas como utilizadas.
+    --
+    -- Executed via dynamic SQL so CREATE OR ALTER survives EF idempotent scripts.
+    EXEC(N'
+    CREATE OR ALTER VIEW cost.vw_CommitmentCoverage AS
+    SELECT
+        cf.CostFactId,
+        cf.ChargePeriodStart,
+        cf.BillingPeriod,
+        cf.CommitmentDiscountId                                   AS CommitmentArmId,
+        COALESCE(ac.CommitmentName, cf.CommitmentDiscountName)    AS CommitmentName,
+        ac.CommitmentId,
+        COALESCE(ac.BenefitKind, cf.CommitmentDiscountType)       AS BenefitKind,
+        cf.CommitmentDiscountCategory                             AS CommitmentCategory,
+        ac.SkuName                                                AS ReservedSku,
+        ac.RegionName                                             AS ReservedRegionName,
+        ac.Term,
+        ac.ExpiryDateUtc,
+        ac.Renew,
+        ac.InstanceFlexibility,
+        ac.Utilization30DPercent,
+
+        cf.SubscriptionId,
+        cf.SubscriptionName,
+        cf.ResourceGroup,
+        cf.ResourceId,
+        cf.ResourceName,
+        cf.ResourceType,
+        cf.RegionName,
+        inv.Sku                                                   AS ResourceSku,
+        inv.VCpuCount,
+        inv.MemoryGB,
+
+        cf.BillingCurrency,
+        cf.EffectiveCost,
+        cf.ListCost,
+        ISNULL(cf.ListCost, 0) - ISNULL(cf.EffectiveCost, 0)      AS SavingsVsList,
+        cf.CommitmentDiscountQuantity,
+        cf.CommitmentDiscountUnit,
+        cf.PricingQuantity,
+        -- Varias VMs dividem a mesma reserva no mesmo dia, entao a unidade de
+        -- consumo e hora normalizada e nao dia.
+        COALESCE(cf.CommitmentDiscountQuantity, cf.PricingQuantity, 0) AS ReservedQuantityUsed,
+
+        CASE
+            WHEN ac.SkuName IS NULL OR inv.Sku IS NULL THEN ''Unknown''
+            WHEN LOWER(ac.SkuName) = LOWER(inv.Sku) THEN ''Exact Match''
+            ELSE ''Flexibility''
+        END AS CoverageType
+    FROM cost.CostFact cf
+    LEFT JOIN cost.AzureCommitment ac
+        ON LOWER(ac.CommitmentArmId) = LOWER(cf.CommitmentDiscountId)
+    LEFT JOIN cost.AzureInventory inv
+        ON LOWER(inv.ResourceId) = LOWER(cf.ResourceId)
+    WHERE cf.CommitmentDiscountId IS NOT NULL
+      AND (cf.CommitmentDiscountStatus IS NULL OR cf.CommitmentDiscountStatus <> ''Unused'')
+      AND cf.ResourceId IS NOT NULL;
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    -- View: cost.vw_CommitmentUtilization
+    -- Modulo 7 - consolida por commitment e periodo de faturamento o custo
+    -- efetivamente utilizado versus a parcela ociosa (CommitmentDiscountStatus
+    -- = Unused no FOCUS), que e o indicador de desperdicio da reserva.
+    --
+    -- Linhas ChargeCategory = 'Purchase' ficam de fora: representam a compra da
+    -- reserva (nao o consumo) e carregam apenas o id do reservationOrder, sem o
+    -- segmento /reservations/{id}, entao nunca correlacionam com um recurso.
+    --
+    -- Executed via dynamic SQL so CREATE OR ALTER survives EF idempotent scripts.
+    EXEC(N'
+    CREATE OR ALTER VIEW cost.vw_CommitmentUtilization AS
+    SELECT
+        cf.CommitmentDiscountId                                    AS CommitmentArmId,
+        cf.BillingPeriod,
+        MAX(cf.CommitmentDiscountName)                             AS CommitmentName,
+        MAX(cf.CommitmentDiscountType)                             AS CommitmentDiscountType,
+        MAX(cf.CommitmentDiscountCategory)                         AS CommitmentCategory,
+        MAX(cf.BillingCurrency)                                    AS BillingCurrency,
+
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN 0 ELSE ISNULL(cf.EffectiveCost, 0) END) AS UsedCost,
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN ISNULL(cf.EffectiveCost, 0) ELSE 0 END) AS UnusedCost,
+        SUM(ISNULL(cf.EffectiveCost, 0))                           AS TotalCost,
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN 0 ELSE ISNULL(cf.ListCost, 0) - ISNULL(cf.EffectiveCost, 0) END) AS SavingsVsList,
+
+        COUNT(DISTINCT CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN NULL ELSE cf.ResourceId END) AS ResourcesCovered,
+        MIN(cf.ChargePeriodStart)                                  AS FirstSeen,
+        MAX(cf.ChargePeriodStart)                                  AS LastSeen
+    FROM cost.CostFact cf
+    WHERE cf.CommitmentDiscountId IS NOT NULL
+      AND (cf.ChargeCategory IS NULL OR cf.ChargeCategory <> ''Purchase'')
+    GROUP BY cf.CommitmentDiscountId, cf.BillingPeriod;
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    -- View: cost.vw_UncoveredComputeResources
+    -- Modulo 7 - maquinas virtuais com custo on-demand que nao receberam nenhum
+    -- desconto de commitment no periodo. Base do widget "VMs elegiveis sem RI".
+    --
+    -- Reaproveita a classificacao de categoria ja centralizada em
+    -- cost.vw_ResourceCategoryCost para nao duplicar as regras de ResourceType.
+    --
+    -- Executed via dynamic SQL so CREATE OR ALTER survives EF idempotent scripts.
+    EXEC(N'
+    CREATE OR ALTER VIEW cost.vw_UncoveredComputeResources AS
+    WITH vm_costs AS
+    (
+        SELECT
+            rc.BillingPeriod,
+            rc.SubscriptionId,
+            rc.SubscriptionName,
+            rc.ResourceGroup,
+            rc.ResourceId,
+            rc.ResourceName,
+            rc.BillingCurrency,
+            cf.CommitmentDiscountId,
+            cf.EffectiveCost,
+            cf.ListCost,
+            cf.PricingQuantity,
+            cf.ChargePeriodStart
+        FROM cost.vw_ResourceCategoryCost rc
+        INNER JOIN cost.CostFact cf
+            ON cf.CostFactId = rc.CostFactId
+        WHERE rc.CategoryCode = ''VirtualMachine''
+          AND rc.ResourceId IS NOT NULL
+    )
+    SELECT
+        v.BillingPeriod,
+        v.SubscriptionId,
+        v.SubscriptionName,
+        v.ResourceGroup,
+        v.ResourceId,
+        MAX(v.ResourceName)                                        AS ResourceName,
+        MAX(v.BillingCurrency)                                     AS BillingCurrency,
+        MAX(inv.Sku)                                               AS Sku,
+        MAX(inv.Location)                                          AS Location,
+        MAX(inv.VCpuCount)                                         AS VCpuCount,
+        MAX(inv.MemoryGB)                                          AS MemoryGB,
+        MAX(inv.OperatingSystem)                                   AS OperatingSystem,
+
+        SUM(ISNULL(v.EffectiveCost, 0))                            AS OnDemandCost,
+        SUM(ISNULL(v.ListCost, 0))                                 AS ListCost,
+        SUM(ISNULL(v.PricingQuantity, 0))                          AS BilledQuantity,
+        COUNT(DISTINCT v.ChargePeriodStart)                        AS BilledDays
+    FROM vm_costs v
+    LEFT JOIN cost.AzureInventory inv
+        ON LOWER(inv.ResourceId) = LOWER(v.ResourceId)
+    GROUP BY v.BillingPeriod, v.SubscriptionId, v.SubscriptionName, v.ResourceGroup, v.ResourceId
+    HAVING MAX(CASE WHEN v.CommitmentDiscountId IS NOT NULL THEN 1 ELSE 0 END) = 0
+       AND SUM(ISNULL(v.EffectiveCost, 0)) > 0;
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns'
+)
+BEGIN
+    INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20260901125542_AddAzureCommitmentAndFocusCommitmentColumns', N'8.0.30');
+END;
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901134520_ExcludePurchaseRowsFromCommitmentUtilization'
+)
+BEGIN
+    -- View: cost.vw_CommitmentUtilization
+    -- Modulo 7 - consolida por commitment e periodo de faturamento o custo
+    -- efetivamente utilizado versus a parcela ociosa (CommitmentDiscountStatus
+    -- = Unused no FOCUS), que e o indicador de desperdicio da reserva.
+    --
+    -- Linhas ChargeCategory = 'Purchase' ficam de fora: representam a compra da
+    -- reserva (nao o consumo) e carregam apenas o id do reservationOrder, sem o
+    -- segmento /reservations/{id}, entao nunca correlacionam com um recurso.
+    --
+    -- Executed via dynamic SQL so CREATE OR ALTER survives EF idempotent scripts.
+    EXEC(N'
+    CREATE OR ALTER VIEW cost.vw_CommitmentUtilization AS
+    SELECT
+        cf.CommitmentDiscountId                                    AS CommitmentArmId,
+        cf.BillingPeriod,
+        MAX(cf.CommitmentDiscountName)                             AS CommitmentName,
+        MAX(cf.CommitmentDiscountType)                             AS CommitmentDiscountType,
+        MAX(cf.CommitmentDiscountCategory)                         AS CommitmentCategory,
+        MAX(cf.BillingCurrency)                                    AS BillingCurrency,
+
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN 0 ELSE ISNULL(cf.EffectiveCost, 0) END) AS UsedCost,
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN ISNULL(cf.EffectiveCost, 0) ELSE 0 END) AS UnusedCost,
+        SUM(ISNULL(cf.EffectiveCost, 0))                           AS TotalCost,
+        SUM(CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN 0 ELSE ISNULL(cf.ListCost, 0) - ISNULL(cf.EffectiveCost, 0) END) AS SavingsVsList,
+
+        COUNT(DISTINCT CASE WHEN cf.CommitmentDiscountStatus = ''Unused'' THEN NULL ELSE cf.ResourceId END) AS ResourcesCovered,
+        MIN(cf.ChargePeriodStart)                                  AS FirstSeen,
+        MAX(cf.ChargePeriodStart)                                  AS LastSeen
+    FROM cost.CostFact cf
+    WHERE cf.CommitmentDiscountId IS NOT NULL
+      AND (cf.ChargeCategory IS NULL OR cf.ChargeCategory <> ''Purchase'')
+    GROUP BY cf.CommitmentDiscountId, cf.BillingPeriod;
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901134520_ExcludePurchaseRowsFromCommitmentUtilization'
+)
+BEGIN
+    INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20260901134520_ExcludePurchaseRowsFromCommitmentUtilization', N'8.0.30');
+END;
+GO
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901161430_AddReservedQuantityToCommitmentCoverage'
+)
+BEGIN
+    -- View: cost.vw_CommitmentCoverage
+    -- Modulo 7 - relaciona cada Reservation / Savings Plan com os recursos que
+    -- efetivamente consumiram o beneficio, no grao diario.
+    --
+    -- Origem: FOCUS ja entrega CommitmentDiscountId + ResourceId por dia; o
+    -- CommitmentDiscountStatus separa a parcela utilizada da ociosa. Os metadados
+    -- da reserva (SKU contratada, termo, vencimento) vem de cost.AzureCommitment.
+    --
+    -- CommitmentDiscountStatus pode vir nulo em exports FOCUS mais antigos; nesse
+    -- caso as linhas com commitment sao tratadas como utilizadas.
+    --
+    -- Executed via dynamic SQL so CREATE OR ALTER survives EF idempotent scripts.
+    EXEC(N'
+    CREATE OR ALTER VIEW cost.vw_CommitmentCoverage AS
+    SELECT
+        cf.CostFactId,
+        cf.ChargePeriodStart,
+        cf.BillingPeriod,
+        cf.CommitmentDiscountId                                   AS CommitmentArmId,
+        COALESCE(ac.CommitmentName, cf.CommitmentDiscountName)    AS CommitmentName,
+        ac.CommitmentId,
+        COALESCE(ac.BenefitKind, cf.CommitmentDiscountType)       AS BenefitKind,
+        cf.CommitmentDiscountCategory                             AS CommitmentCategory,
+        ac.SkuName                                                AS ReservedSku,
+        ac.RegionName                                             AS ReservedRegionName,
+        ac.Term,
+        ac.ExpiryDateUtc,
+        ac.Renew,
+        ac.InstanceFlexibility,
+        ac.Utilization30DPercent,
+
+        cf.SubscriptionId,
+        cf.SubscriptionName,
+        cf.ResourceGroup,
+        cf.ResourceId,
+        cf.ResourceName,
+        cf.ResourceType,
+        cf.RegionName,
+        inv.Sku                                                   AS ResourceSku,
+        inv.VCpuCount,
+        inv.MemoryGB,
+
+        cf.BillingCurrency,
+        cf.EffectiveCost,
+        cf.ListCost,
+        ISNULL(cf.ListCost, 0) - ISNULL(cf.EffectiveCost, 0)      AS SavingsVsList,
+        cf.CommitmentDiscountQuantity,
+        cf.CommitmentDiscountUnit,
+        cf.PricingQuantity,
+        -- Varias VMs dividem a mesma reserva no mesmo dia, entao a unidade de
+        -- consumo e hora normalizada e nao dia.
+        COALESCE(cf.CommitmentDiscountQuantity, cf.PricingQuantity, 0) AS ReservedQuantityUsed,
+
+        CASE
+            WHEN ac.SkuName IS NULL OR inv.Sku IS NULL THEN ''Unknown''
+            WHEN LOWER(ac.SkuName) = LOWER(inv.Sku) THEN ''Exact Match''
+            ELSE ''Flexibility''
+        END AS CoverageType
+    FROM cost.CostFact cf
+    LEFT JOIN cost.AzureCommitment ac
+        ON LOWER(ac.CommitmentArmId) = LOWER(cf.CommitmentDiscountId)
+    LEFT JOIN cost.AzureInventory inv
+        ON LOWER(inv.ResourceId) = LOWER(cf.ResourceId)
+    WHERE cf.CommitmentDiscountId IS NOT NULL
+      AND (cf.CommitmentDiscountStatus IS NULL OR cf.CommitmentDiscountStatus <> ''Unused'')
+      AND cf.ResourceId IS NOT NULL;
+    ');
+
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [cost].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20260901161430_AddReservedQuantityToCommitmentCoverage'
+)
+BEGIN
+    INSERT INTO [cost].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20260901161430_AddReservedQuantityToCommitmentCoverage', N'8.0.30');
 END;
 GO
 

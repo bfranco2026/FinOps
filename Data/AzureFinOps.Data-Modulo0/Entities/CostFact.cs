@@ -46,8 +46,21 @@ public class CostFact
 
     // Commitment
     public string? CommitmentDiscountId { get; set; }
+    public string? CommitmentDiscountName { get; set; }
     public string? CommitmentDiscountType { get; set; }
     public string? CommitmentDiscountCategory { get; set; }
+
+    /// <summary>Used = beneficio consumido por um recurso; Unused = capacidade ociosa.</summary>
+    public string? CommitmentDiscountStatus { get; set; }
+
+    /// <summary>Quantidade normalizada, base para instance size flexibility.</summary>
+    public decimal? CommitmentDiscountQuantity { get; set; }
+    public string? CommitmentDiscountUnit { get; set; }
+
+    // SKU / modelo de preco
+    public string? SkuId { get; set; }
+    public string? SkuPriceId { get; set; }
+    public string? PricingCategory { get; set; }
 
     // Tags mais usadas (extraidas do JSON no MERGE)
     public string? TagEnvironment { get; set; }

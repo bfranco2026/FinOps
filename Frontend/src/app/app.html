@@ -20,6 +20,7 @@
         <a routerLink="/" #rlaMain="routerLinkActive" routerLinkActive="subscription-chip--active" [routerLinkActiveOptions]="{ exact: true }" [attr.aria-current]="rlaMain.isActive ? 'page' : null" class="subscription-chip nav-btn">Main</a>
         <a routerLink="/category-dashboard" #rlaCategory="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaCategory.isActive ? 'page' : null" class="subscription-chip nav-btn">Category</a>
         <a routerLink="/advisor-dashboard" #rlaAdvisor="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaAdvisor.isActive ? 'page' : null" class="subscription-chip nav-btn">AHB</a>
+        <a routerLink="/reservations-dashboard" #rlaReservations="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaReservations.isActive ? 'page' : null" class="subscription-chip nav-btn">Reservations</a>
       </nav>
 
       <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">
