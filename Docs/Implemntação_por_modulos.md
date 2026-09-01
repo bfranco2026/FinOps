@@ -3,7 +3,7 @@
 > Documento validado e reorganizado em módulos, para evolução incremental.
 > Base: Export FOCUS → Blob Storage → Ingestão → SQL Server → API .NET 8 → Angular.
 > Autor: Bruno Franco — IT Specialist (SWM Brasil)
-> Status: Módulos 0 a 4 finalizados; fase de expansão iniciada.
+> Status: Módulos 0 a 7 finalizados em V1; fase de expansão iniciada.
 
 ---
 
@@ -233,9 +233,11 @@ O projeto usa **duas trilhas complementares** para o mesmo schema:
 ### Módulo 6 — Dashboards Comparativos
 - Mês a mês, período customizado, comparação entre subscriptions/centros de custo.
 
-### Módulo 7 — Dashboard Reservas Azure
+### Módulo 7 — Dashboard Reservas Azure ✅ FINALIZADO (V1)
 - Reservas e Savings Plans contratados, cobertura e taxa de economia efetiva.
 - Usa `CommitmentDiscountId` do FOCUS (`BilledCost` vs `EffectiveCost`).
+- Inclui análise de cobertura por commitment, recursos consumindo benefício, subutilização,
+  expiração em 90 dias e VMs sem cobertura.
 
 **Implementado (V1):**
 - Fonte primária: o próprio export FOCUS. Além de `CommitmentDiscountId`, o coletor
@@ -281,7 +283,7 @@ com warning e o dashboard opera apenas com os dados FOCUS.
 Fase 1 (Fundação)   : Módulo 0  + Módulo 1        → dado confiável no banco
 Fase 2 (Exposição)  : Módulo 2                     → API estável
 Fase 3 (Valor)      : Módulo 3                     → primeiro dashboard
-Fase 4 (Expansão)   : Módulos 5, 6, 7             → análises ricas
+Fase 4 (Expansão)   : Módulos 5, 6, 7             → análises ricas e dashboard de reservas concluído
 Fase 5 (Operação)   : Módulos 8, 9, 10            → consulta, reports, admin
 Fase 6 (Mobilidade) : Módulo 11                   → app simplificado
 ```

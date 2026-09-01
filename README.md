@@ -9,7 +9,10 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 - Module 2 (Backend API): implemented and expanded with Azure forecast endpoints and IIS publishing flow.
 - Module 3 (Main dashboard): implemented with Angular, ECharts, KPI cards, subscription filter, and forecast integration.
 - Module 4 (Category dashboard): implemented with category filters, chart, top resources, and URL state persistence.
-- Module 5+ (Advanced dashboards and features): planned.
+- Module 5 (Advisor dashboard): implemented as the first advanced dashboard extension.
+- Module 6 (Comparative dashboards): in continuous evolution, with the base structure in place.
+- Module 7 (Reservations / Savings Plans): implemented and available through the backend and dedicated frontend dashboard.
+- Module 8+ (Advanced operations, reports, and administration): planned.
 
 ## Repository Structure
 
@@ -36,6 +39,7 @@ AzureFinOps is an internal cost management platform to ingest Azure FOCUS export
 - Backend module guide: Backend/README.md
 - Frontend module guide: Frontend/README.md
 - Category dashboard guide: Frontend/Docs/CATEGORY_DASHBOARD.md
+- Reservations dashboard: implemented in the Angular route /reservations-dashboard and backed by /api/v1/commitments endpoints
 
 ## Build and Run
 
@@ -55,34 +59,22 @@ Collection module:
 - Backend includes web.config for IIS hosting with ASP.NET Core Module.
 - Production connection strings and secrets must be provided via secure configuration (not source control).
 
-## Recent Updates (2026-08)
+## Recent Updates (2026-09)
 
 Backend:
-- Added endpoint `GET /api/v1/costs/azure-forecast-by-subscription` for monthly forecast by subscription.
-- Added endpoint `GET /api/v1/costs/azure-forecast-remaining-year-by-subscription` for current-year remaining forecast by subscription.
-- Extended `ICostQueryService` and `CostQueryService` with direct subscription-scope forecast strategy and remaining-year forecast retrieval.
-- Published backend and frontend bundle together through `Backend/scripts/publish-iis-site.ps1` and validated output structure.
+- Added Reservations/Savings Plans commitment support via `CommitmentsController` and `ICommitmentQueryService`.
+- Implemented commitment dashboard endpoints: `/api/v1/commitments`, `/api/v1/commitments/resources`, and `/api/v1/commitments/uncovered-resources`.
+- Added SQL coverage and utilization views for commitment analysis: `vw_CommitmentCoverage`, `vw_CommitmentUtilization`, and `vw_UncoveredComputeResources`.
+- Completed final classification rules for Reservations, VM scope, and Network family in `cost.vw_ResourceCategoryCost` and kept EF migrations aligned with the live database.
 
 Frontend:
-- Implemented top compact subscription filter below dashboard title.
-- Updated annual chart legend to visual-only behavior and moved it to the chart footer.
-- Removed legend click filtering so only top filter controls subscription selection.
-- Refined KPI semantics to align with Azure portal expectations:
-	- Monthly: `Actual cost`, `Forecast end of month`, `Saving vs previous month`.
-	- Yearly: `Actual cost year to date`, `Forecast year end`, `Saving year vs previous year`.
-- Added local caching for forecast API calls and isolated forecast endpoint failures so annual forecast failures do not clear monthly forecast data.
-- Delivered Category Dashboard (Module 4) with synchronized filters (subscription, category, month, year).
-- Added URL query parameter persistence for dashboard filter state (`year`, `month`, `sub`, `cat`) with restore on reload.
-- Fixed category filter lifecycle so users can switch categories repeatedly without lock-in.
-- Fixed month filter behavior to correctly refresh Top 10 resources for the selected billing period.
-- Stabilized category chart rendering (safe instance reuse, scheduled redraw, resize handling).
-- Standardized Category dashboard layout with Main Cost visual pattern (filter area, spacing, content width).
-- Upgraded "Top Resources by Category" to a premium Top 10 ranking style aligned with Main Cost cards.
-- Reduced repeated API calls by splitting data loading strategy and adding in-memory cache for yearly/category and top-resources queries.
+- Implemented dedicated Reservations dashboard route `/reservations-dashboard` with filters, KPI cards, commitment utilization bars, and uncovered-resource views.
+- Added commitment insight drill-down to show which resources consume each reservation or savings plan benefit.
+- Kept the dashboard aligned with the same shell and UX patterns used by the main cost and category screens.
 
 Validation:
-- `dotnet build` (Backend): passed.
-- `npm run build` (Frontend): passed.
-- IIS publish script: completed successfully.
+- `dotnet ef database update`: passed.
+- `dotnet ef migrations script --idempotent --output ./schema.sql`: passed and generated deployment SQL artifact.
+- Reservation and VM classification validation against FinOpsTest database: passed for live sample data.
 
 

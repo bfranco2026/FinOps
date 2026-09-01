@@ -38,6 +38,9 @@ Base route: /api/v1
 - GET /api/v1/costs/top-vms
 - GET /api/v1/costs/by-resource-category
 - GET /api/v1/costs/resources-by-category/{categoryCode}
+- GET /api/v1/commitments
+- GET /api/v1/commitments/resources
+- GET /api/v1/commitments/uncovered-resources
 
 Common query parameters:
 - startDate (yyyy-MM-dd)
@@ -87,6 +90,18 @@ Publish backend only:
 
 Use script with frontend disabled:
 - pwsh Backend/scripts/publish-iis-site.ps1 -CleanOutput -SkipFrontend
+
+## Commitment / Reservations Notes
+
+The Reservations module is implemented through the `CommitmentsController` and the commitment query service.
+
+It exposes the following dashboard flows:
+- `/api/v1/commitments` returns summary, commitment list, coverage and utilization context;
+- `/api/v1/commitments/resources` returns resources consuming a specific reservation or savings plan;
+- `/api/v1/commitments/uncovered-resources` lists compute resources without commitment coverage.
+
+Permission caveat:
+- Reservation data is tenant-level and requires the Azure RBAC role `Reservations Reader` for the tenant scope. Without it, the collector skips commitment data and the dashboard continues from FOCUS data only.
 
 ## Security Notes
 

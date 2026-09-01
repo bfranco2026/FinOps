@@ -16,6 +16,8 @@ Main frontend routes:
 
 - `/` → Main Cost dashboard
 - `/category-dashboard` → Category dashboard
+- `/advisor-dashboard` → Advisor dashboard
+- `/reservations-dashboard` → Reservations and Savings Plans dashboard
 
 ## Prerequisites (Build Machine)
 
@@ -43,6 +45,16 @@ Build production bundle:
 
 Output folder:
 - Frontend/dist/azurefinops-frontend/browser
+
+## Reservations Dashboard
+
+The Reservations dashboard is implemented with the same Angular shell as the other dashboards and pulls data from the commitment API.
+
+Key capabilities:
+- commitment summary KPIs for active reservations, utilization and renewal risk;
+- filtered commitment table with utilization bars;
+- resource drill-down for covered VM consumption;
+- uncovered-resource list for on-demand compute without reservation coverage.
 
 ## Deployment Model (IIS)
 
