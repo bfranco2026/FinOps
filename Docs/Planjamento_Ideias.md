@@ -11,6 +11,8 @@ Entregue até o momento:
 - Módulo 2 (Backend API) finalizado.
 - Módulo 3 (Dashboard Main Cost) finalizado.
 - Módulo 4 (Dashboard por categoria) finalizado.
+- Módulo 7 (Dashboard reservations) finalizado.
+
 
 Observação:
 
