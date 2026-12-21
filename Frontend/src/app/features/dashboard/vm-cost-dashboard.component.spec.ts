@@ -56,7 +56,7 @@ describe('VmCostDashboardComponent', () => {
     http.expectOne('/api/v1/vm-costs/periods').flush([]);
     await fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Nenhum mês consolidado disponível ainda.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No closed month available yet.');
   });
 
   it('reports a non-published period (404) as such', async () => {
@@ -69,13 +69,13 @@ describe('VmCostDashboardComponent', () => {
       .expectOne((request) => request.url === '/api/v1/vm-costs/summary')
       .flush(null, { status: 404, statusText: 'Not Found' });
 
-    expect(component.summaryError()).toContain('Mês não publicado');
+    expect(component.summaryError()).toContain('Month not published');
   });
 
   it('formats currency in en-US with two decimals and periods as MMM yyyy', () => {
     const component = TestBed.createComponent(VmCostDashboardComponent).componentInstance;
     expect(component.usd(24297.8749)).toBe('$24,297.87');
     expect(component.periodLabel('202611')).toBe('Nov 2026');
-    expect(component.dateOnly('2026-12-06')).toBe('06/12/2026');
+    expect(component.dateOnly('2026-12-06')).toBe('12/06/2026');
   });
 });

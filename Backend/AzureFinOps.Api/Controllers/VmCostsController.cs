@@ -17,7 +17,7 @@ namespace AzureFinOps.Api.Controllers;
 [Produces("application/json")]
 public partial class VmCostsController : ControllerBase
 {
-    public const string PeriodNotPublishedDetail = "Período não consolidado.";
+    public const string PeriodNotPublishedDetail = "Period not closed.";
 
     private const int MaxVmResourceIdLength = 1024;
     private const int MaxFilterLength = 256;

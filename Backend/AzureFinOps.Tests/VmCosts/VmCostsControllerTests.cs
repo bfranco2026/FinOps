@@ -46,7 +46,7 @@ public class VmCostsControllerTests
         var result = await _controller.GetSummaryAsync(billingPeriod, CancellationToken.None);
 
         var problem = AssertProblem(result.Result, StatusCodes.Status404NotFound);
-        Assert.Equal("Período não consolidado.", problem.Detail);
+        Assert.Equal("Period not closed.", problem.Detail);
     }
 
     [Fact]
@@ -224,9 +224,9 @@ public class VmCostsControllerTests
         Assert.Equal("attachment; filename=\"Cost_per_VM_2026-11.csv\"", _controller.Response.Headers.ContentDisposition.ToString());
         var lines = ReadBody().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(4, lines.Length);
-        Assert.StartsWith("vm-a;", lines[1], StringComparison.Ordinal);
-        Assert.StartsWith("vm-b;", lines[2], StringComparison.Ordinal);
-        Assert.StartsWith("Total;;;;;;3,500000;", lines[3], StringComparison.Ordinal);
+        Assert.StartsWith("vm-a,", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith("vm-b,", lines[2], StringComparison.Ordinal);
+        Assert.StartsWith("Total,,,,,,3.500000,", lines[3], StringComparison.Ordinal);
         Assert.Equal("vmName", _service.LastQuery?.SortBy);
     }
 

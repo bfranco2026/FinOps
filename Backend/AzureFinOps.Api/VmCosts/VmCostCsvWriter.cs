@@ -5,15 +5,15 @@ using AzureFinOps.Application.VmCosts.Models;
 namespace AzureFinOps.Api.VmCosts;
 
 /// <summary>
-/// Gera os CSVs do modulo Custo por VM em streaming, prontos para o Excel pt-BR:
-/// UTF-8 com BOM, separador ';', quebra CRLF, virgula decimal sem separador de
+/// Gera os CSVs do modulo Custo por VM em streaming, no formato en-US (como os dashboards):
+/// UTF-8 com BOM, separador ',', quebra CRLF, ponto decimal sem separador de
 /// milhar e custos com 6 casas (o Excel do VMInventory grava round(x, 6)).
 /// </summary>
 public static class VmCostCsvWriter
 {
     public const string ContentType = "text/csv; charset=utf-8";
 
-    private const char Separator = ';';
+    private const char Separator = ',';
     private const string NewLine = "\r\n";
     private const string DecimalFormat = "0.000000";
 
@@ -139,12 +139,12 @@ public static class VmCostCsvWriter
         await writer.FlushAsync(cancellationToken);
     }
 
-    /// <summary>Formato numerico do CSV: digitos invariantes, virgula decimal, 6 casas, sem milhar.</summary>
+    /// <summary>Formato numerico do CSV: digitos invariantes, ponto decimal, 6 casas, sem milhar.</summary>
     public static string FormatDecimal(decimal value) =>
-        value.ToString(DecimalFormat, CultureInfo.InvariantCulture).Replace('.', ',');
+        value.ToString(DecimalFormat, CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Campo CSV: aspas quando contem ';', '"', CR ou LF (aspas internas duplicadas).
+    /// Campo CSV: aspas quando contem ',', '"', CR ou LF (aspas internas duplicadas).
     /// </summary>
     public static string Quote(string? value)
     {
@@ -213,8 +213,8 @@ public static class VmCostCsvWriter
             + $" | Closed on {FormatDate(summary.ClosedOnDate)}"
             + $" | {inventory}";
 
-        // Texto sem ';' nem quebras de linha: fica numa unica celula sem aspas.
-        return EscapeText(text.Replace(';', ',').Replace('\r', ' ').Replace('\n', ' '));
+        // Sem quebras de linha: fica numa unica celula (entre aspas, porque contem virgulas).
+        return EscapeText(text.Replace('\r', ' ').Replace('\n', ' '));
     }
 
     private static string FormatDate(DateOnly? date) =>

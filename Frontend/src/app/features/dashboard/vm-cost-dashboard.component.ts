@@ -67,10 +67,10 @@ const SEARCH_DEBOUNCE_MS = 350;
 const DIFFERENCE_TOLERANCE = 0.01;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-const RULE_HINT_PROTECTED_INSTANCE = 'Custo do vault dividido igualmente entre as VMs protegidas';
-const RULE_HINT_BACKUP_STORAGE = 'Proporcional ao GB de disco provisionado da VM';
-const RULE_HINT_ASR_LICENSE = 'Dividido igualmente entre as VMs replicadas';
-const RULE_HINT_GENERIC = 'Rateio por critério: o total da categoria é exato; a divisão entre as VMs segue uma regra';
+const RULE_HINT_PROTECTED_INSTANCE = 'Vault cost split evenly across the protected VMs';
+const RULE_HINT_BACKUP_STORAGE = 'Proportional to the provisioned disk GB of the VM';
+const RULE_HINT_ASR_LICENSE = 'Split evenly across the replicated VMs';
+const RULE_HINT_GENERIC = 'Allocation rule: the category total is exact; the split across VMs follows a rule';
 
 const TEXT_COLUMNS: readonly TextColumn[] = [
   { key: 'vmName', label: 'VM' },
@@ -456,7 +456,7 @@ export class VmCostDashboardComponent {
         this.historyLoading.set(false);
       },
       error: (error: unknown) => {
-        this.historyError.set(this.describeError(error, 'Não foi possível carregar o histórico desta VM.'));
+        this.historyError.set(this.describeError(error, 'Could not load the history of this VM.'));
         this.historyLoading.set(false);
       },
     });
@@ -514,7 +514,7 @@ export class VmCostDashboardComponent {
       return '—';
     }
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-    return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+    return match ? `${match[2]}/${match[3]}/${match[1]}` : value;
   }
 
   dateTime(value: string | null | undefined): string {
@@ -522,7 +522,7 @@ export class VmCostDashboardComponent {
       return '—';
     }
     try {
-      return formatDate(value, 'dd/MM/yyyy HH:mm', 'en-US');
+      return formatDate(value, 'MM/dd/yyyy HH:mm', 'en-US');
     } catch {
       return value;
     }
@@ -532,7 +532,7 @@ export class VmCostDashboardComponent {
     if (!from) {
       return '—';
     }
-    return to && to !== from ? `${this.dateOnly(from)} a ${this.dateOnly(to)}` : this.dateOnly(from);
+    return to && to !== from ? `${this.dateOnly(from)} to ${this.dateOnly(to)}` : this.dateOnly(from);
   }
 
   ruleHintForCategory(category: VmCostCategory): string | null {
@@ -545,11 +545,11 @@ export class VmCostDashboardComponent {
   basisLabel(category: VmCostCategory): string {
     switch (category.basis) {
       case 'Direct':
-        return 'Direto';
+        return 'Direct';
       case 'UsageBased':
-        return 'Por uso medido';
+        return 'Usage-based';
       case 'AllocationRule':
-        return 'Rateio por critério';
+        return 'Allocation rule';
     }
   }
 
@@ -567,7 +567,7 @@ export class VmCostDashboardComponent {
       },
       error: (error: unknown) => {
         this.periods.set([]);
-        this.periodsError.set(this.describeError(error, 'Não foi possível carregar os meses consolidados.'));
+        this.periodsError.set(this.describeError(error, 'Could not load the closed months.'));
         this.periodsLoading.set(false);
       },
     });
@@ -606,7 +606,7 @@ export class VmCostDashboardComponent {
         this.summary.set(null);
         this.disposeChart('category');
         this.disposeChart('trend');
-        this.summaryError.set(this.describeError(error, 'Não foi possível carregar o resumo do mês.'));
+        this.summaryError.set(this.describeError(error, 'Could not load the month summary.'));
         this.summaryLoading.set(false);
       },
     });
@@ -625,7 +625,7 @@ export class VmCostDashboardComponent {
       },
       error: (error: unknown) => {
         this.page.set(null);
-        this.pageError.set(this.describeError(error, 'Não foi possível carregar o custo por VM.'));
+        this.pageError.set(this.describeError(error, 'Could not load the cost per VM.'));
         this.pageLoading.set(false);
       },
     });
@@ -645,7 +645,7 @@ export class VmCostDashboardComponent {
         busy.set(false);
       },
       error: (error: unknown) => {
-        errorTarget.set(this.describeError(error, 'Não foi possível exportar o CSV.'));
+        errorTarget.set(this.describeError(error, 'Could not export the CSV.'));
         busy.set(false);
       },
     });
@@ -665,7 +665,7 @@ export class VmCostDashboardComponent {
 
   private describeError(error: unknown, fallback: string): string {
     if (error instanceof HttpErrorResponse && error.status === 404) {
-      return 'Mês não publicado: somente meses consolidados podem ser exibidos.';
+      return 'Month not published: only closed months can be shown.';
     }
     return fallback;
   }
@@ -820,8 +820,8 @@ export class VmCostDashboardComponent {
           const hint = this.ruleHintForCategory(category);
           const lines = [
             `<strong>${this.escapeHtml(category.category)}</strong>`,
-            `${this.usd(category.cost)} · ${this.percent(category.percentOfAllocated)} do alocado`,
-            `Base: ${this.basisLabel(category)}`,
+            `${this.usd(category.cost)} · ${this.percent(category.percentOfAllocated)} of allocated`,
+            `Basis: ${this.basisLabel(category)}`,
           ];
           if (hint) {
             lines.push(`<em>${this.escapeHtml(hint)}</em>`);
@@ -843,7 +843,7 @@ export class VmCostDashboardComponent {
         axisLine: { lineStyle: { color: theme.border } },
         axisTick: { show: false },
       },
-      series: [{ type: 'bar', name: 'Custo', data, barMaxWidth: 18, barCategoryGap: '30%' }],
+      series: [{ type: 'bar', name: 'Cost', data, barMaxWidth: 18, barCategoryGap: '30%' }],
     };
   }
 

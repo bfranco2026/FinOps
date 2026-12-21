@@ -26,9 +26,9 @@ Ela apaga o caminho de volta: só comece se a coleta diária e o site estiverem 
       -- USE FinOps; DROP USER [<login>];  USE master; DROP LOGIN [<login>];
       ```
 
-- [ ] **C4. Client secret novo.** **Fazer já**, sem esperar a semana: o secret atual foi exposto. Siga
-      [DEPLOY.md §3.4](DEPLOY.md#34-trocar-ou-bloquear) e apague o secret antigo no app registration. Depois disso, o
-      rollback abaixo precisa do secret novo no `web.config` antigo.
+- [x] **C4. Client secret novo** (feito em 21/12/2026). O secret antigo foi exposto e trocado conforme
+      [DEPLOY.md §3.4](DEPLOY.md#34-trocar-ou-bloquear). O rollback abaixo precisa do secret novo no `web.config`
+      antigo.
 - [ ] **C5. Tabela de trabalho da recarga:** `DROP TABLE FinOps.dbo.Recarga_v2_Antes;`
 - [ ] **C6. Permissões mínimas da gMSA (opcional):** trocar `db_datareader` e `db_datawriter` pelos GRANTs da
       [DEPLOY.md §2.2](DEPLOY.md#22-acesso-da-gmsa).

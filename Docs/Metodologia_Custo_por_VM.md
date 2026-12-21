@@ -52,6 +52,8 @@ Se a Microsoft reemitir o export de um mês já publicado, o mês é recalculado
 
 Nas categorias de rateio por critério, o **total** da categoria é exato (é o custo real do vault). O critério só decide como esse total é dividido entre as VMs. A tela e o CSV identificam essas categorias.
 
+A tela e o CSV estão em inglês, como os outros dashboards. Natureza: custo direto = **Direct**, rateio por uso medido = **Usage-based**, rateio por critério = **Allocation rule**. Cobertura: Completo = `Full`, Parcial = `Partial`, Snapshot posterior ao mês = `LaterSnapshot`. Não alocado = **Unallocated**; diferença = **Difference** (**Reconciled** quando está dentro de US$ 0,01).
+
 **Por que a reserva precisa de regra própria:** nos exports, o uso coberto por reserva vem com `EffectiveCost = 0`, ou seja, sem amortização. O custo da reserva só aparece nas linhas de compra (`Purchase`), que vêm no export `swmintl-focus-cost`. As compras são cobradas na data de aniversário de cada ordem, não no dia 1. Esse é um dos motivos para mostrar só meses fechados.
 
 **Ordens de reserva com uso e sem compra no mês:** a ordem cobriu horas de VMs, mas a compra não foi cobrada no mês. Casos vistos: a reserva terminou e as últimas horas caíram depois da última cobrança; ou a reserva (escopo *Shared*) é paga por uma subscription fora dos 5 exports, e então nenhuma compra aparece em mês nenhum. Nenhum custo é estimado para essas ordens: as VMs cobertas ficam mais baratas do que custam. Elas aparecem como **alerta** no Summary.
@@ -88,6 +90,6 @@ Todas as diferenças servem para que nenhum custo desapareça. Nos dados de ago�
 ## Exportação CSV
 
 - `Cost_per_VM_<yyyy-MM>.csv` e `VM_Cost_Summary_<yyyy-MM>.csv`.
-- UTF-8 com BOM, separador `;` e vírgula decimal: abre direto no Excel pt-BR.
+- UTF-8 com BOM, separador `,` e ponto decimal (padrão en-US, como os dashboards): abre direto no Excel em inglês. Num Excel em pt-BR, use *Dados > De Texto/CSV* e escolha a origem *Inglês (Estados Unidos)*.
 - Valores com 6 casas decimais, como no Excel do VMInventory.
 - O CSV da Cost_per_VM respeita os filtros da tela.
