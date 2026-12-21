@@ -84,3 +84,8 @@ temp/
 
 # Publish artifacts
 /publish-site/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
