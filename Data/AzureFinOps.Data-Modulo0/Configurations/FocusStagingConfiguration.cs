@@ -66,6 +66,8 @@ public class FocusStagingConfiguration : IEntityTypeConfiguration<FocusStaging>
         b.Property(x => x.SkuId).HasColumnType("nvarchar(256)");
         b.Property(x => x.SkuPriceId).HasColumnType("nvarchar(256)");
         b.Property(x => x.PricingCategory).HasColumnType("nvarchar(64)");
+        b.Property(x => x.SkuMeter).HasColumnType("nvarchar(256)");
+        b.Property(x => x.SkuMeterCategory).HasColumnName("x_SkuMeterCategory").HasColumnType("nvarchar(128)");
 
         b.Property(x => x.ProviderName).HasColumnType("nvarchar(128)");
         b.Property(x => x.PublisherName).HasColumnType("nvarchar(256)");

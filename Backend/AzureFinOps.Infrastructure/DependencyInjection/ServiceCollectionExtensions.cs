@@ -1,10 +1,12 @@
 using AzureFinOps.Application.Costs.Abstractions;
 using AzureFinOps.Application.Advisors.Abstractions;
 using AzureFinOps.Application.Commitments.Abstractions;
+using AzureFinOps.Application.VmCosts.Abstractions;
 using AzureFinOps.Data;
 using AzureFinOps.Infrastructure.Advisors;
 using AzureFinOps.Infrastructure.Commitments;
 using AzureFinOps.Infrastructure.Costs;
+using AzureFinOps.Infrastructure.VmCosts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICostQueryService, CostQueryService>();
         services.AddScoped<IAdvisorQueryService, AdvisorQueryService>();
         services.AddScoped<ICommitmentQueryService, CommitmentQueryService>();
+        services.AddScoped<IVmCostQueryService, VmCostQueryService>();
         return services;
     }
 }

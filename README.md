@@ -55,8 +55,10 @@ Collection module:
 
 ## Deployment Notes
 
+**Install / update guides: [deploy/](deploy/)** — [DEPLOY.md](deploy/DEPLOY.md) (clean install), [UPDATE.md](deploy/UPDATE.md) (updates, rollback), [UPDATE_SUM.md](deploy/UPDATE_SUM.md) (command cheat sheet), [FinOps Server.md](deploy/FinOps%20Server.md) (server layout). Scripts in `deploy/scripts`.
+
 - SQL schema is managed by EF Core migrations and generated schema.sql.
-- Backend includes web.config for IIS hosting with ASP.NET Core Module.
+- The production web.config lives only on the server (template: `deploy/iis/web.config.template`); deploys never overwrite it.
 - Production connection strings and secrets must be provided via secure configuration (not source control).
 
 ## Recent Updates (2026-09)

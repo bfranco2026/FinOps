@@ -1,0 +1,548 @@
+<main id="main-content" class="min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+  <section class="mx-auto min-w-0 max-w-[1400px] p-4 md:p-6 lg:p-8">
+    <header class="mb-6 flex flex-col gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-[0.08em] md:text-2xl">DASHBOARD / VM COST</h1>
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+          Custo mensal por máquina virtual. Somente meses consolidados: sem mês corrente e sem valores parciais.
+        </p>
+      </div>
+
+      @if (periods().length > 0) {
+      <div class="grid gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_14%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-surface-alt)_60%,var(--color-panel))] p-3" role="group" aria-label="Seleção do mês consolidado">
+        <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+          <span class="filters-label">Mês consolidado</span>
+          <span class="text-xs text-[var(--color-text-muted)]">{{ periods().length }} meses publicados</span>
+        </div>
+
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="grid min-w-0 gap-1 period-control" for="vmCostPeriod">
+            <span class="filter-title">Mês</span>
+            <select
+              id="vmCostPeriod"
+              class="input-field"
+              [value]="selectedPeriod()"
+              (change)="onPeriodChange($any($event.target).value)"
+            >
+              @for (option of periodOptions(); track option.value) {
+              <option [value]="option.value" [selected]="option.value === selectedPeriod()">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+
+          @if (showingFallbackNote()) {
+          <p class="inline-note" role="note">Mostrando o último mês consolidado</p>
+          }
+        </div>
+      </div>
+      }
+    </header>
+
+    @if (periodsLoading()) {
+    <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-sm" aria-live="polite">Carregando meses consolidados...</div>
+    } @else if (periodsError(); as error) {
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] px-4 py-3.5 text-sm text-[var(--color-danger)]" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="ghost-btn" (click)="retryPeriods()">Tentar novamente</button>
+    </div>
+    } @else if (periods().length === 0) {
+    <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-sm border-dashed py-10 text-center text-[var(--color-text-muted)]">Nenhum mês consolidado disponível ainda.</div>
+    } @else {
+
+    <!-- Summary ----------------------------------------------------------------------------- -->
+    <section class="min-w-0 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5 shadow-[var(--shadow-soft)] sm:p-4 mb-6" aria-labelledby="vmCostSummaryTitle" [attr.aria-busy]="summaryLoading()">
+      <header class="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="vmCostSummaryTitle" class="text-lg font-semibold">Summary · {{ periodLabel(selectedPeriod()) }}</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Visão global do mês (todas as subscriptions).</span>
+        </div>
+        <div class="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            class="primary-btn"
+            (click)="exportSummaryCsv()"
+            [disabled]="summaryExporting() || !summary()"
+            [attr.aria-busy]="summaryExporting()"
+          >
+            {{ summaryExporting() ? 'Exportando...' : 'Exportar CSV' }}
+          </button>
+          @if (summaryExportError(); as exportError) {
+          <span class="text-xs text-[var(--color-danger)]" role="alert">{{ exportError }}</span>
+          }
+        </div>
+      </header>
+
+      @if (summaryError(); as error) {
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] px-4 py-3.5 text-sm text-[var(--color-danger)]" role="alert">
+        <span>{{ error }}</span>
+        <button type="button" class="ghost-btn" (click)="retrySummary()">Tentar novamente</button>
+      </div>
+      } @else if (summaryLoading() && !summary()) {
+      <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-sm" aria-live="polite">Carregando resumo...</div>
+      }
+
+      @if (summary(); as data) {
+      <div class="relative" [class.is-refreshing]="summaryLoading()">
+        @if (summaryLoading()) {
+        <p class="sr-only" aria-live="polite">Atualizando resumo...</p>
+        }
+
+        <!-- Status strip -->
+        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3.5 py-2.5 text-[0.8rem]" role="status">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" aria-hidden="true"></span>
+          <span>
+            Mês consolidado em <strong>{{ dateOnly(data.closedOnDate) }}</strong>
+            · calculado em <strong>{{ dateTime(data.computedAtUtc) }}</strong>
+          </span>
+          @if (data.inventoryCoverage === 'LaterSnapshot') {
+          <span class="status-warning">
+            <span aria-hidden="true">⚠</span>
+            Inventário de referência: snapshot de {{ snapshotLabel(data.inventorySnapshotFrom, data.inventorySnapshotTo) }} (posterior ao mês)
+          </span>
+          } @else if (data.inventoryCoverage === 'Partial') {
+          <span class="status-info">
+            <span aria-hidden="true">ℹ</span>
+            Inventário com snapshots de {{ dateOnly(data.inventorySnapshotFrom) }} a {{ dateOnly(data.inventorySnapshotTo) }} (dias sem snapshot no mês)
+          </span>
+          }
+          @if (data.sourceRuns.length > 0) {
+          <details class="source-runs text-xs">
+            <summary>Exports de origem ({{ data.sourceRuns.length }})</summary>
+            <ul class="mt-1.5 grid gap-1 [overflow-wrap:anywhere]">
+              @for (run of data.sourceRuns; track run.exportName + run.runId) {
+              <li>
+                <span class="font-semibold">{{ run.exportName }}</span>
+                <span class="text-[var(--color-text-muted)]"> · run {{ run.runId }} · {{ dateTime(run.runSubmittedUtc) }}</span>
+              </li>
+              }
+            </ul>
+          </details>
+          }
+        </div>
+
+        <!-- KPIs -->
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+          <div class="grid min-w-0 content-start justify-items-start gap-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface-alt)_55%,var(--color-panel))] px-3.5 py-3">
+            <span class="filter-title">Alocado a VMs</span>
+            <strong class="text-xl font-bold leading-tight tabular-nums [overflow-wrap:anywhere]">{{ usd(data.totals.allocated) }}</strong>
+            <span class="text-xs text-[var(--color-text-muted)]">{{ data.vmCount }} VMs</span>
+          </div>
+          <div class="grid min-w-0 content-start justify-items-start gap-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface-alt)_55%,var(--color-panel))] px-3.5 py-3">
+            <span class="filter-title">Não alocado</span>
+            <strong class="text-xl font-bold leading-tight tabular-nums [overflow-wrap:anywhere]">{{ usd(data.totals.unallocated) }}</strong>
+            <span class="text-xs text-[var(--color-text-muted)]">Total contabilizado {{ usd(data.totals.totalAccounted) }}</span>
+          </div>
+          <div class="grid min-w-0 content-start justify-items-start gap-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface-alt)_55%,var(--color-panel))] px-3.5 py-3">
+            <span class="filter-title">Total faturado</span>
+            <strong class="text-xl font-bold leading-tight tabular-nums [overflow-wrap:anywhere]">{{ usd(data.totals.totalBilled) }}</strong>
+            <span class="text-xs text-[var(--color-text-muted)]">BilledCost do mês</span>
+          </div>
+          <div class="grid min-w-0 content-start justify-items-start gap-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface-alt)_55%,var(--color-panel))] px-3.5 py-3">
+            <span class="filter-title">Diferença</span>
+            <strong class="text-xl font-bold leading-tight tabular-nums [overflow-wrap:anywhere]">{{ usd(data.totals.difference) }}</strong>
+            @if (differenceOk()) {
+            <span class="status-pill status-pill--success"><span aria-hidden="true">✓</span>&nbsp;Conferido</span>
+            } @else {
+            <span class="status-pill status-pill--warning"><span aria-hidden="true">⚠</span>&nbsp;Divergência</span>
+            }
+          </div>
+        </div>
+
+        <!-- Alerts -->
+        @if (data.reservationOrdersWithoutPurchase.length > 0) {
+        <div class="alert-panel mt-4" role="alert">
+          <p class="font-semibold">
+            <span aria-hidden="true">⚠</span>
+            Ordens de reserva com uso e sem compra no mês — custo não incluído nas VMs
+          </p>
+          <ul class="mt-1.5 grid list-disc gap-1 pl-4 text-xs">
+            @for (order of data.reservationOrdersWithoutPurchase; track order) {
+            <li class="break-all">{{ order }}</li>
+            }
+          </ul>
+        </div>
+        }
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-2 mt-4">
+          <figure class="m-0 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5" aria-labelledby="vmCostCategoryTitle">
+            <figcaption>
+              <h3 id="vmCostCategoryTitle" class="mb-1 text-sm font-bold">Custo por categoria</h3>
+              @if (hasAllocationRuleCategory()) {
+              <p class="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                <span class="legend-swatch legend-swatch--rule" aria-hidden="true"></span>
+                Rateio por critério — o total da categoria é exato; a divisão entre VMs segue uma regra
+              </p>
+              }
+            </figcaption>
+            <div #categoryChart class="chart-host chart-host--tall" role="img" aria-label="Gráfico de barras do custo por categoria. Valores exatos na tabela abaixo."></div>
+            <details class="table-toggle mt-2 text-xs">
+              <summary>Ver tabela de categorias</summary>
+              <div class="overflow-x-auto">
+                <table class="compact-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="text-left">Categoria</th>
+                      <th scope="col" class="text-left">Base</th>
+                      <th scope="col" class="text-right">Custo</th>
+                      <th scope="col" class="text-right">% alocado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (category of data.categories; track category.category) {
+                    <tr>
+                      <td>{{ category.category }}</td>
+                      <td>
+                        {{ basisLabel(category) }}
+                        @if (ruleHintForCategory(category); as hint) {
+                        <span class="rule-hint" tabindex="0" role="img" [attr.aria-label]="'Rateio: ' + hint">
+                          <span aria-hidden="true">÷</span>
+                          <span class="rule-hint__tip" aria-hidden="true">{{ hint }}</span>
+                        </span>
+                        }
+                      </td>
+                      <td class="text-right tabular-nums">{{ usd(category.cost) }}</td>
+                      <td class="text-right tabular-nums">{{ percent(category.percentOfAllocated) }}</td>
+                    </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </figure>
+
+          <figure class="m-0 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5" aria-labelledby="vmCostTrendTitle">
+            <figcaption>
+              <h3 id="vmCostTrendTitle" class="mb-1 text-sm font-bold">Últimos {{ data.trend.length }} meses consolidados</h3>
+              <p class="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">Custo alocado a VMs por família de categoria.</p>
+            </figcaption>
+            @if (data.trend.length === 0) {
+            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-5 text-center text-xs text-[var(--color-text-muted)]">Sem histórico de meses consolidados.</p>
+            } @else {
+            <div #trendChart class="chart-host" role="img" aria-label="Gráfico de barras empilhadas da evolução mensal por categoria. Valores exatos na tabela abaixo."></div>
+            <details class="table-toggle mt-2 text-xs">
+              <summary>Ver tabela da evolução</summary>
+              <div class="overflow-x-auto">
+                <table class="compact-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="text-left">Mês</th>
+                      <th scope="col" class="text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (point of data.trend; track point.billingPeriod) {
+                    <tr>
+                      <td>{{ periodLabel(point.billingPeriod) }}</td>
+                      <td class="text-right tabular-nums">{{ usd(point.total) }}</td>
+                    </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            }
+          </figure>
+        </div>
+
+        <!-- Top VMs + unallocated -->
+        <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-2 mt-4">
+          <div class="m-0 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5">
+            <h3 class="mb-1 text-sm font-bold" id="vmCostTopTitle">Top 10 VMs</h3>
+            @if (data.topVms.length === 0) {
+            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-5 text-center text-xs text-[var(--color-text-muted)]">Nenhuma VM com custo no mês.</p>
+            } @else {
+            <div class="overflow-x-auto">
+              <table class="compact-table" aria-labelledby="vmCostTopTitle">
+                <thead>
+                  <tr>
+                    <th scope="col" class="text-right">#</th>
+                    <th scope="col" class="text-left">VM</th>
+                    <th scope="col" class="text-left">Subscription</th>
+                    <th scope="col" class="text-right">VM Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (vm of data.topVms; track vm.vmResourceId; let position = $index) {
+                  <tr>
+                    <td class="text-right tabular-nums text-[var(--color-text-muted)]">{{ position + 1 }}</td>
+                    <td>
+                      <button type="button" class="link-btn" (click)="openHistory(vm.vmResourceId, vm.vmName, $event)" [attr.aria-label]="'Ver histórico de ' + vm.vmName">
+                        {{ vm.vmName }}
+                      </button>
+                    </td>
+                    <td class="break-words">{{ text(vm.subscriptionName) }}</td>
+                    <td class="text-right tabular-nums">{{ usd(vm.vmTotal) }}</td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            }
+          </div>
+
+          <div class="m-0 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5">
+            <h3 class="mb-1 text-sm font-bold" id="vmCostUnallocatedTitle">Não alocado por motivo</h3>
+            @if (data.unallocatedByReason.length === 0) {
+            <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-5 text-center text-xs text-[var(--color-text-muted)]">Nenhum custo não alocado.</p>
+            } @else {
+            <div class="overflow-x-auto">
+              <table class="compact-table" aria-labelledby="vmCostUnallocatedTitle">
+                <thead>
+                  <tr>
+                    <th scope="col" class="text-left">Motivo</th>
+                    <th scope="col" class="text-right">Custo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of data.unallocatedByReason; track row.reason) {
+                  <tr>
+                    <td class="break-words">{{ row.reason }}</td>
+                    <td class="text-right tabular-nums">{{ usd(row.cost) }}</td>
+                  </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" class="text-left">Total</th>
+                    <td class="text-right font-semibold tabular-nums">{{ usd(unallocatedReasonTotal()) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            }
+          </div>
+        </div>
+      </div>
+      }
+    </section>
+
+    <!-- Cost_per_VM ------------------------------------------------------------------------- -->
+    <section class="min-w-0 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-3.5 shadow-[var(--shadow-soft)] sm:p-4 mb-6" aria-labelledby="vmCostTableTitle">
+      <header class="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="vmCostTableTitle" class="text-lg font-semibold">Cost_per_VM · {{ periodLabel(selectedPeriod()) }}</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Custo de cada VM por categoria. Clique no nome para ver a evolução mensal.</span>
+        </div>
+        <div class="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            class="primary-btn"
+            (click)="exportPerVmCsv()"
+            [disabled]="perVmExporting() || !page()"
+            [attr.aria-busy]="perVmExporting()"
+          >
+            {{ perVmExporting() ? 'Exportando...' : 'Exportar CSV' }}
+          </button>
+          @if (perVmExportError(); as exportError) {
+          <span class="text-xs text-[var(--color-danger)]" role="alert">{{ exportError }}</span>
+          }
+        </div>
+      </header>
+
+      <div class="grid gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_14%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-surface-alt)_60%,var(--color-panel))] p-3 mb-3" role="group" aria-label="Filtros da tabela Cost_per_VM">
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1.2fr))_auto]">
+          <form class="grid min-w-0 gap-1" role="search" (submit)="onSearchSubmit($event)">
+            <label class="filter-title" for="vmCostSearch">Buscar VM</label>
+            <input
+              id="vmCostSearch"
+              type="search"
+              class="input-field"
+              placeholder="Nome da VM"
+              autocomplete="off"
+              [value]="searchDraft()"
+              (input)="onSearchInput($any($event.target).value)"
+            />
+          </form>
+
+          <label class="grid min-w-0 gap-1" for="vmCostSubscription">
+            <span class="filter-title">Subscription</span>
+            <select id="vmCostSubscription" class="input-field" (change)="onSubscriptionChange($any($event.target).value)">
+              <option value="" [selected]="subscriptionFilter() === ''">All</option>
+              @for (option of subscriptionOptions(); track option) {
+              <option [value]="option" [selected]="option === subscriptionFilter()">{{ option }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="grid min-w-0 gap-1" for="vmCostApplication">
+            <span class="filter-title">Application</span>
+            <select id="vmCostApplication" class="input-field" (change)="onApplicationChange($any($event.target).value)">
+              <option value="" [selected]="applicationFilter() === ''">All</option>
+              @for (option of applicationOptions(); track option) {
+              <option [value]="option" [selected]="option === applicationFilter()">{{ option }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="grid min-w-0 gap-1" for="vmCostEnv">
+            <span class="filter-title">Env</span>
+            <select id="vmCostEnv" class="input-field" (change)="onEnvChange($any($event.target).value)">
+              <option value="" [selected]="envFilter() === ''">All</option>
+              @for (option of envOptions(); track option) {
+              <option [value]="option" [selected]="option === envFilter()">{{ option }}</option>
+              }
+            </select>
+          </label>
+
+          <div class="grid min-w-0 gap-1 filter-control--action">
+            <button type="button" class="ghost-btn" (click)="clearFilters()" [disabled]="!hasActiveFilters() && searchDraft() === ''">
+              Limpar filtros
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p class="sr-only" aria-live="polite">
+        @if (pageLoading()) { Carregando VMs... } @else if (page(); as current) { {{ current.totalCount }} VMs encontradas }
+      </p>
+
+      @if (pageError(); as error) {
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] px-4 py-3.5 text-sm text-[var(--color-danger)]" role="alert">
+        <span>{{ error }}</span>
+        <button type="button" class="ghost-btn" (click)="retryPage()">Tentar novamente</button>
+      </div>
+      } @else if (pageLoading() && !page()) {
+      <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-sm">Carregando VMs...</div>
+      } @else if (page(); as current) {
+      @if (current.items.length === 0) {
+      <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-5 text-center text-xs text-[var(--color-text-muted)]">Nenhuma VM encontrada para os filtros atuais.</p>
+      } @else {
+      <div class="vm-table-scroll" [class.is-refreshing]="pageLoading()" tabindex="0" role="region" aria-labelledby="vmCostTableTitle">
+        <table class="vm-table" [attr.aria-busy]="pageLoading()">
+          <caption class="sr-only">Custo por VM em {{ periodLabel(selectedPeriod()) }}. Cabeçalhos de coluna ordenam a tabela.</caption>
+          <thead>
+            <tr>
+              @for (column of textColumns; track column.key; let first = $first) {
+              <th scope="col" [class.sticky-col]="first" [attr.aria-sort]="ariaSort(column.key)">
+                <button type="button" class="sort-btn" (click)="onSort(column.key)">
+                  <span>{{ column.label }}</span>
+                  <span class="sort-indicator" aria-hidden="true">{{ sortIndicator(column.key) }}</span>
+                </button>
+              </th>
+              }
+              @for (column of amountColumns; track column.key) {
+              <th scope="col" class="num" [class.total-col]="column.isTotal" [attr.aria-sort]="ariaSort(column.key)">
+                <span class="th-inner">
+                  <button type="button" class="sort-btn sort-btn--num" (click)="onSort(column.key)">
+                    <span>{{ column.label }}</span>
+                    <span class="sort-indicator" aria-hidden="true">{{ sortIndicator(column.key) }}</span>
+                  </button>
+                  @if (column.ruleHint; as hint) {
+                  <span class="rule-hint" tabindex="0" role="img" [attr.aria-label]="'Rateio: ' + hint">
+                    <span aria-hidden="true">÷</span>
+                    <span class="rule-hint__tip" aria-hidden="true">Rateio: {{ hint }}</span>
+                  </span>
+                  }
+                </span>
+              </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of current.items; track row.vmResourceId) {
+            <tr>
+              <th scope="row" class="sticky-col">
+                <button type="button" class="link-btn" (click)="openHistory(row.vmResourceId, row.vmName, $event)" [attr.aria-label]="'Ver histórico de ' + row.vmName">
+                  {{ row.vmName }}
+                </button>
+              </th>
+              <td>{{ text(row.subscriptionName) }}</td>
+              <td>{{ text(row.resourceGroup) }}</td>
+              <td>{{ text(row.application) }}</td>
+              <td>{{ text(row.env) }}</td>
+              <td>{{ text(row.size) }}</td>
+              @for (column of amountColumns; track column.key) {
+              <td class="num" [class.total-col]="column.isTotal">{{ usd(row[column.key]) }}</td>
+              }
+            </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" class="sticky-col">Total</th>
+              <td colspan="5" class="text-[var(--color-text-muted)]">{{ current.totalCount }} VMs{{ hasActiveFilters() ? ' (filtro atual)' : '' }}</td>
+              @for (column of amountColumns; track column.key) {
+              <td class="num" [class.total-col]="column.isTotal">{{ usd(current.totals[column.key]) }}</td>
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <nav class="mt-3 flex flex-wrap items-center justify-between gap-2.5" aria-label="Paginação da tabela Cost_per_VM">
+        <span class="text-xs text-[var(--color-text-muted)]">
+          {{ pageRange().from }}–{{ pageRange().to }} de {{ pageRange().total }} VMs
+        </span>
+        <div class="flex gap-2">
+          <button type="button" class="ghost-btn" (click)="previousPage()" [disabled]="!canGoPrevious() || pageLoading()">Anterior</button>
+          <button type="button" class="ghost-btn" (click)="nextPage()" [disabled]="!canGoNext() || pageLoading()">Próxima</button>
+        </div>
+      </nav>
+      }
+      }
+    </section>
+    }
+  </section>
+
+  <!-- VM history dialog --------------------------------------------------------------------- -->
+  <dialog
+    #historyDialog
+    class="history-dialog"
+    aria-labelledby="vmHistoryTitle"
+    (close)="onHistoryDialogClosed()"
+    (click)="onHistoryBackdropClick($event)"
+  >
+    <div class="p-4">
+      <header class="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 id="vmHistoryTitle" class="text-base font-semibold break-all">{{ selectedVm()?.vmName ?? 'VM' }}</h2>
+          <span class="text-xs text-[var(--color-text-muted)]">Evolução mensal (somente meses consolidados)</span>
+        </div>
+        <button type="button" class="ghost-btn" (click)="closeHistory()" aria-label="Fechar histórico">Fechar</button>
+      </header>
+
+      @if (historyLoading()) {
+      <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-sm" aria-live="polite">Carregando histórico...</div>
+      } @else if (historyError(); as error) {
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_8%,transparent)] px-4 py-3.5 text-sm text-[var(--color-danger)]" role="alert">{{ error }}</div>
+      } @else if (selectedVm() && history().length === 0) {
+      <p class="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-5 text-center text-xs text-[var(--color-text-muted)]">Sem meses consolidados para esta VM.</p>
+      }
+
+      <div
+        #historyChart
+        class="chart-host"
+        [class.chart-host--hidden]="historyLoading() || !!historyError() || history().length === 0"
+        role="img"
+        aria-label="Gráfico de linha da evolução mensal da VM. Valores exatos na tabela abaixo."
+      ></div>
+
+      @if (history().length > 0) {
+      <details class="table-toggle mt-2 text-xs">
+        <summary>Ver tabela</summary>
+        <div class="overflow-x-auto">
+          <table class="compact-table">
+            <thead>
+              <tr>
+                <th scope="col" class="text-left">Mês</th>
+                <th scope="col" class="text-right">VM Total</th>
+                <th scope="col" class="text-right">Total excl. ASR</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (point of history(); track point.billingPeriod) {
+              <tr>
+                <td>{{ periodLabel(point.billingPeriod) }}</td>
+                <td class="text-right tabular-nums">{{ usd(point.vmTotal) }}</td>
+                <td class="text-right tabular-nums">{{ usd(point.totalExclAsr) }}</td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+      }
+    </div>
+  </dialog>
+</main>

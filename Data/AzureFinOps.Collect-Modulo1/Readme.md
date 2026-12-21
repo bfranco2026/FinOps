@@ -209,6 +209,15 @@ python collect_azure_costs.py
 
 ---
 
+## Módulo Custo por VM
+
+A cada execução, depois da carga FOCUS, o coletor grava um snapshot do inventário de VM (Resource Graph) e calcula o custo por VM dos **meses consolidados** (`vm_cost_allocation.py`). O resultado alimenta o dashboard VM Cost e os CSVs `Cost_per_VM_<yyyy-MM>.csv` e `VM_Cost_Summary_<yyyy-MM>.csv`.
+
+- Regras: [Docs/Metodologia_Custo_por_VM.md](../../Docs/Metodologia_Custo_por_VM.md)
+- Operação, variáveis `VM_COST_*`, recarga e permissões: [PRODUCAO_COLETA.md, seção 10](PRODUCAO_COLETA.md)
+- Recalcular um mês: `python collect_azure_costs.py --recompute 202611`
+- Testes: `pip install -r requirements-dev.txt` e `pytest tests -q`
+
 ## Consultas úteis
 
 ### Custo total consolidado de uma VM (compute + OS + disco + rede via tag)

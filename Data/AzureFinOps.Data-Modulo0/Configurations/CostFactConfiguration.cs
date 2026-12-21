@@ -62,6 +62,10 @@ public class CostFactConfiguration : IEntityTypeConfiguration<CostFact>
         b.Property(x => x.SkuPriceId).HasMaxLength(256);
         b.Property(x => x.PricingCategory).HasMaxLength(64);
 
+        b.Property(x => x.ConsumedQuantity).HasColumnType("decimal(38,10)");
+        b.Property(x => x.SkuMeter).HasMaxLength(256);
+        b.Property(x => x.SkuMeterCategory).HasMaxLength(128);
+
         b.Property(x => x.TagEnvironment).HasColumnName("Tag_Environment").HasMaxLength(128);
         b.Property(x => x.TagApplication).HasColumnName("Tag_Application").HasMaxLength(128);
         b.Property(x => x.TagCostCenter).HasColumnName("Tag_CostCenter").HasMaxLength(128);

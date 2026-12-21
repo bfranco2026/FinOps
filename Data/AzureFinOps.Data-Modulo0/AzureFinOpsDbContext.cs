@@ -28,6 +28,15 @@ public class AzureFinOpsDbContext : DbContext
     public DbSet<FocusStaging> FocusStaging => Set<FocusStaging>();
     public DbSet<IngestionLog> IngestionLogs => Set<IngestionLog>();
 
+    // Modulo Custo por VM
+    public DbSet<VmInventorySnapshot> VmInventorySnapshots => Set<VmInventorySnapshot>();
+    public DbSet<VmResourceRelation> VmResourceRelations => Set<VmResourceRelation>();
+    public DbSet<VmBackupItem> VmBackupItems => Set<VmBackupItem>();
+    public DbSet<VmCostPeriodSummary> VmCostPeriodSummaries => Set<VmCostPeriodSummary>();
+    public DbSet<VmCostPeriodVm> VmCostPeriodVms => Set<VmCostPeriodVm>();
+    public DbSet<VmCostAllocation> VmCostAllocations => Set<VmCostAllocation>();
+    public DbSet<VmCostUnallocated> VmCostUnallocated => Set<VmCostUnallocated>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

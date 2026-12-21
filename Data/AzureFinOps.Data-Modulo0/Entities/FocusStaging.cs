@@ -71,6 +71,10 @@ public class FocusStaging
     public string? SkuPriceId { get; set; }
     public string? PricingCategory { get; set; }
 
+    // Meter (modulo Custo por VM)
+    public string? SkuMeter { get; set; }
+    public string? SkuMeterCategory { get; set; } // coluna x_SkuMeterCategory
+
     // Provedor / publicador
     public string? ProviderName { get; set; }
     public string? PublisherName { get; set; }

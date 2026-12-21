@@ -30,4 +30,17 @@ public class IngestionLog
 
     public DateTime StartedAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }
+
+    // Metadados do run do export (manifest.json), usados para decidir
+    // quando um mes esta consolidado (modulo Custo por VM).
+    public string? ExportName { get; set; }
+    public DateOnly? RunStartDate { get; set; }
+    public DateOnly? RunEndDate { get; set; }
+    public DateTime? RunSubmittedUtc { get; set; }
+
+    /// <summary>
+    /// 1 quando o blob foi carregado por um coletor que grava ConsumedQuantity,
+    /// SkuMeter e SkuMeterCategory na CostFact.
+    /// </summary>
+    public bool? HasVmCostColumns { get; set; }
 }

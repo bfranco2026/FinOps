@@ -2,12 +2,16 @@
 
 Este guia cobre somente a operacao de coleta (Blob -> SQL) em ambiente de producao.
 
+> **Instalacao e atualizacao:** use [deploy/DEPLOY.md](../../deploy/DEPLOY.md) (secao 7) e
+> [deploy/UPDATE.md](../../deploy/UPDATE.md) (secao 3). Os scripts `deploy/scripts/install-collector-task.ps1`
+> e `deploy-collector.ps1` fazem as secoes 2 e 5 abaixo. Task padrao: `AzureFinOps-Collect`.
+
 ## 1. Pre-requisitos do servidor
 
 1. Windows Server com acesso de rede ao SQL Server e ao Azure Blob Storage.
 2. Python 3.10 instalado.
 3. ODBC Driver 18 for SQL Server instalado.
-4. Codigo do modulo em um caminho fixo (exemplo: `E:\AzureFinOps.Collect-Modulo1`).
+4. Codigo do modulo em `C:\Services\FinOpsCollector` (padrao; antes `C:\FinOps\AzureFinOps.Collect-Modulo1`).
 5. Identidade com permissoes:
    - Storage Blob Data Reader (ou Contributor) no container de export.
    - Permissao de escrita no banco (tabelas `cost.Focus_Staging`, `cost.IngestionLog` e execucao da procedure de merge).
@@ -19,7 +23,7 @@ Este guia cobre somente a operacao de coleta (Blob -> SQL) em ambiente de produc
 No diretorio do modulo 1:
 
 ```powershell
-cd E:\AzureFinOps.Collect-Modulo1
+cd C:\Services\FinOpsCollector
 py -3.10 -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
 .venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -61,7 +65,7 @@ Permissoes exatas para o App Service Principal:
 ## 4. Teste de fumaca antes do agendamento
 
 ```powershell
-cd E:\AzureFinOps.Collect-Modulo1
+cd C:\Services\FinOpsCollector
 .\run_collect.ps1
 ```
 
@@ -71,14 +75,14 @@ Esperado:
 
 ## 5. Agendamento no Task Scheduler
 
-Criar tarefa com:
+`deploy/scripts/install-collector-task.ps1` cria a task `AzureFinOps-Collect` com estas opcoes. Manualmente, criar tarefa com:
 
 1. Program/script:
    - `powershell.exe`
 2. Arguments:
-   - `-NoProfile -ExecutionPolicy Bypass -File "E:\AzureFinOps.Collect-Modulo1\run_collect.ps1"`
+   - `-NoProfile -ExecutionPolicy Bypass -File "C:\Services\FinOpsCollector\run_collect.ps1"`
 3. Start in:
-   - `E:\AzureFinOps.Collect-Modulo1`
+   - `C:\Services\FinOpsCollector`
 4. Security options:
    - Run whether user is logged on or not
    - Run with highest privileges (se requerido pela politica)
@@ -156,3 +160,149 @@ WHERE BlobPath IN (<lista de blobs alvo>);
 
 3. Validar que o resumo terminou com `error=0`.
 4. Validar no SQL que nao houve dupla contagem no `BillingPeriod` processado.
+
+## 10. Modulo Custo por VM
+
+Ver o desenho em `Docs/Plano_Dashboard_Custo_por_VM.md` e as regras em
+`Docs/Metodologia_Custo_por_VM.md`.
+
+### 10.1 Ordem de implantacao
+
+1. Aplicar a migration `AddVmCostAllocation` no banco (colunas novas anulaveis,
+   tabelas novas, procedure e view). Os dashboards existentes nao mudam.
+2. Conceder os GRANTs do modulo ao usuario do coletor (secao 10.4).
+3. Publicar o coletor novo (`collect_azure_costs.py` + `vm_cost_allocation.py`).
+   O coletor novo grava colunas que so existem depois da migration: nao inverter
+   a ordem.
+4. Executar a recarga de ago-nov/2026 (secao 10.3).
+
+### 10.2 O que roda a cada execucao
+
+Depois da coleta FOCUS, do inventario, do retail pricing e dos commitments:
+
+1. **Snapshot de inventario de VM** (Resource Graph) para a data de hoje
+   (`cost.VmInventorySnapshot`, `cost.VmResourceRelation`, `cost.VmBackupItem`).
+   Reexecutar no mesmo dia substitui o snapshot do dia.
+2. **Alocacao** dos meses consolidados ainda nao calculados, ou com carga nova
+   depois do ultimo calculo. Um mes e consolidado quando:
+   - hoje >= dia `VM_COST_CLOSE_DAY` (padrao 6) do mes seguinte;
+   - para cada export de `VM_COST_EXPORTS`, o run mais recente esta completo,
+     cobre ate o ultimo dia do mes e foi gerado depois do fim do mes;
+   - a `CostFact` do mes contem exatamente esses runs.
+
+Resultados: `cost.VmCostPeriodSummary` com `Status = 'Published'` (aparece no
+dashboard) ou `'Inconsistent'` (nao aparece; motivo em `StatusMessage`).
+Falhas do modulo aparecem como `vmCostError` no resumo e a task termina com
+exit code 2, sem invalidar a carga FOCUS.
+
+Variaveis: `VM_COST_ENABLED`, `VM_COST_SUBSCRIPTIONS`, `VM_COST_DR_SUBSCRIPTION`,
+`VM_COST_EXPORTS`, `VM_COST_CLOSE_DAY` (ver `env.example`).
+
+Recalcular um mes consolidado (nao executa a coleta):
+
+```powershell
+.\.venv\Scripts\python.exe .\collect_azure_costs.py --recompute 202611
+```
+
+Consultar a situacao dos meses:
+
+```sql
+SELECT BillingPeriod, Status, TotalBilled, Allocated, Unallocated, Difference,
+       InventoryCoverage, ComputedAtUtc, StatusMessage
+FROM cost.VmCostPeriodSummary
+ORDER BY BillingPeriod DESC;
+```
+
+### 10.3 Recarga para preencher as colunas novas (ago-nov/2026)
+
+As linhas carregadas antes do modulo nao tem `ConsumedQuantity`, `SkuMeter` e
+`SkuMeterCategory`. Enquanto isso, o mes fica `Inconsistent` com a mensagem
+"blob(s) da CostFact carregados sem ConsumedQuantity/SkuMeter".
+
+O runbook da secao 9 **nao basta**: reprocessar o mesmo run nao apaga as linhas
+existentes (o DELETE de overwrite so remove runs anteriores) e o MERGE nao
+atualiza linhas com o mesmo `RowHash`. Por isso as linhas daqueles blobs sao
+apagadas antes. A recarga regrava as mesmas linhas com os mesmos valores: os
+dashboards existentes nao mudam. Executar fora do horario de uso, um mes por vez.
+
+1. Guardar os totais do mes antes da recarga:
+
+```sql
+SELECT SubscriptionName, COUNT(*) AS Linhas,
+       SUM(BilledCost) AS Billed, SUM(EffectiveCost) AS Effective
+INTO #antes
+FROM cost.CostFact
+WHERE BillingPeriod = '202611'
+GROUP BY SubscriptionName;
+```
+
+2. Apagar as linhas e liberar os blobs para reprocessamento (uma transacao):
+
+```sql
+BEGIN TRAN;
+
+SELECT DISTINCT SourceBlobPath INTO #blobs
+FROM cost.CostFact WHERE BillingPeriod = '202611';
+
+DELETE cf FROM cost.CostFact cf
+INNER JOIN #blobs b ON b.SourceBlobPath = cf.SourceBlobPath;
+
+UPDATE il SET Status = 'ERROR', ErrorMessage = 'Recarga Custo por VM',
+              FinishedAtUtc = SYSUTCDATETIME()
+FROM cost.IngestionLog il
+INNER JOIN #blobs b ON b.SourceBlobPath = il.BlobPath;
+
+COMMIT;
+```
+
+3. Executar a coleta: `.\run_collect.ps1`. Conferir `error=0` no resumo.
+4. Conferir que nada mudou nos totais (o resultado tem que ser vazio):
+
+```sql
+SELECT a.SubscriptionName, a.Linhas, d.Linhas, a.Billed, d.Billed, a.Effective, d.Effective
+FROM #antes a
+FULL JOIN (
+    SELECT SubscriptionName, COUNT(*) AS Linhas,
+           SUM(BilledCost) AS Billed, SUM(EffectiveCost) AS Effective
+    FROM cost.CostFact WHERE BillingPeriod = '202611' GROUP BY SubscriptionName
+) d ON d.SubscriptionName = a.SubscriptionName
+WHERE a.Linhas IS NULL OR d.Linhas IS NULL
+   OR a.Linhas <> d.Linhas OR a.Billed <> d.Billed OR a.Effective <> d.Effective;
+```
+
+5. Se o mes ja passou da data de corte, a mesma execucao calcula a alocacao.
+   Conferir `cost.VmCostPeriodSummary` (secao 10.2).
+
+Se algum blob do run nao existir mais no storage, o passo 3 falha para ele:
+nao seguir para o proximo mes ate resolver.
+
+### 10.4 Permissoes
+
+- Azure: `Reader` nas subscriptions de `VM_COST_SUBSCRIPTIONS` (Resource Graph
+  `resources` e `recoveryservicesresources`). Ja coberto pelo Reader atual.
+- SQL (usuario do coletor):
+
+```sql
+GRANT INSERT, DELETE ON cost.VmInventorySnapshot TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmResourceRelation  TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmBackupItem        TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmCostPeriodSummary TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmCostPeriodVm      TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmCostAllocation    TO [<usuario do coletor>];
+GRANT INSERT, DELETE ON cost.VmCostUnallocated   TO [<usuario do coletor>];
+-- UPDATE em IngestionLog (colunas novas) e DELETE em CostFact (recarga, secao 10.3)
+-- a recarga e executada por um DBA, nao pelo usuario do coletor.
+```
+
+### 10.5 Testes
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+O teste de paridade (`tests/test_parity_vminventory.py`) compara o resultado com
+o `build_vm_cost_report.py` do VMInventory usando os exports locais. Ele e
+ignorado quando a pasta do VMInventory nao existe. Variaveis:
+`VMINVENTORY_ROOT`, `VM_PARITY_MONTH` (padrao 2026-11) e
+`VM_PARITY_INVENTORY_DIR`.

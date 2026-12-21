@@ -3,6 +3,7 @@ import { MainDashboardComponent } from './features/dashboard/main-dashboard.comp
 import { CategoryDashboardComponent } from './features/dashboard/category-dashboard.component';
 import { AdvisorDashboardComponent } from './features/dashboard/advisor-dashboard.component';
 import { ReservationsDashboardComponent } from './features/dashboard/reservations-dashboard.component';
+import { VmCostDashboardComponent } from './features/dashboard/vm-cost-dashboard.component';
 
 export const routes: Routes = [
 	{
@@ -20,5 +21,9 @@ export const routes: Routes = [
 	{
 		path: 'reservations-dashboard',
 		component: ReservationsDashboardComponent,
+	},
+	{
+		path: 'vm-cost-dashboard',
+		component: VmCostDashboardComponent,
 	},
 ];

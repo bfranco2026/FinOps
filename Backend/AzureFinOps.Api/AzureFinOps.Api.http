@@ -4,3 +4,37 @@ GET {{AzureFinOps.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+### --- Custo por VM (somente meses publicados) ---
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/periods
+Accept: application/json
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/summary?billingPeriod=202611
+Accept: application/json
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/per-vm?billingPeriod=202611&sortBy=vmTotal&sortDir=desc&skip=0&take=50
+Accept: application/json
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/per-vm?billingPeriod=202611&subscriptionName=Production&search=sql&sortBy=vmName&sortDir=asc&take=100
+Accept: application/json
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/vm-history?vmResourceId=/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm01
+Accept: application/json
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/summary/export.csv?billingPeriod=202611
+
+###
+
+GET {{AzureFinOps.Api_HostAddress}}/api/v1/vm-costs/per-vm/export.csv?billingPeriod=202611&sortBy=vmTotal&sortDir=desc
+
+###

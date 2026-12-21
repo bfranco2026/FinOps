@@ -2,6 +2,8 @@
 
 Este guia cobre somente publicacao e operacao de banco SQL Server para o projeto Azure FinOps.
 
+> **Passo a passo de instalacao e atualizacao (com backup antes da migration):** [deploy/DEPLOY.md](../../deploy/DEPLOY.md) secao 1 e [deploy/UPDATE.md](../../deploy/UPDATE.md) secao 2.
+
 ## 1. Objetivo
 
 Garantir deploy seguro e reproduzivel do schema `cost` (tabelas, funcao, procedure, views) em producao.
@@ -23,7 +25,7 @@ Nao misturar as duas no mesmo ciclo de deploy.
 No modulo 0:
 
 ```powershell
-cd C:\gitrepo\AzureFinOps\Data\AzureFinOps.Data-Modulo0
+cd D:\GitRepo\FinOps\Data\AzureFinOps.Data-Modulo0
 dotnet build
 dotnet ef migrations script --idempotent --output ./schema.sql --project . --startup-project .
 ```
@@ -54,7 +56,7 @@ Opcao recomendada por change window controlada:
 Alternativa CI/CD EF:
 
 ```powershell
-cd C:\gitrepo\AzureFinOps\Data\AzureFinOps.Data-Modulo0
+cd D:\GitRepo\FinOps\Data\AzureFinOps.Data-Modulo0
 dotnet ef database update
 ```
 
@@ -162,7 +164,7 @@ classificacao reutilizavel para consultas category-first no backend.
 
 ```powershell
 # Build rapido do modulo de dados
-cd C:\gitrepo\AzureFinOps\Data\AzureFinOps.Data-Modulo0
+cd D:\GitRepo\FinOps\Data\AzureFinOps.Data-Modulo0
 dotnet build
 
 # Script idempotente para auditoria/publicacao

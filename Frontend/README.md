@@ -58,6 +58,8 @@ Key capabilities:
 
 ## Deployment Model (IIS)
 
+> **Production install and update:** follow [deploy/DEPLOY.md](../deploy/DEPLOY.md) and [deploy/UPDATE.md](../deploy/UPDATE.md). The sections below are background and may be outdated.
+
 This project is deployed together with the backend in one IIS site:
 
 - Site root: backend published files (web.config, appsettings, dll/exe).

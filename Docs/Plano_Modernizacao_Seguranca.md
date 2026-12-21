@@ -86,6 +86,14 @@ GRANT INSERT, UPDATE         ON cost.AzureInventory     TO [SWMINTL\_svc_finops$
 GRANT INSERT, DELETE         ON cost.AzureRetailPrice   TO [SWMINTL\_svc_finops$];  -- bulk_replace_retail_prices faz DELETE
 GRANT INSERT, UPDATE         ON cost.AzureCommitment    TO [SWMINTL\_svc_finops$];
 GRANT EXECUTE ON cost.usp_MergeStagingToFact            TO [SWMINTL\_svc_finops$];  -- CostFact é escrita via ownership chaining
+-- Módulo Custo por VM (snapshots diários e resultado da alocação mensal)
+GRANT INSERT, DELETE ON cost.VmInventorySnapshot TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmResourceRelation  TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmBackupItem        TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmCostPeriodSummary TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmCostPeriodVm      TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmCostAllocation    TO [SWMINTL\_svc_finops$];
+GRANT INSERT, DELETE ON cost.VmCostUnallocated   TO [SWMINTL\_svc_finops$];
 ```
 
 - O servidor SQL precisa resolver a gMSA no domínio (`Get-ADServiceAccount _svc_finops` funciona a partir dele).

@@ -33,6 +33,12 @@ public class IngestionLogConfiguration : IEntityTypeConfiguration<IngestionLog>
             .HasDefaultValueSql("SYSUTCDATETIME()");
         b.Property(x => x.FinishedAtUtc).HasColumnType("datetime2(3)");
 
+        b.Property(x => x.ExportName).HasColumnType("nvarchar(256)");
+        b.Property(x => x.RunStartDate).HasColumnType("date");
+        b.Property(x => x.RunEndDate).HasColumnType("date");
+        b.Property(x => x.RunSubmittedUtc).HasColumnType("datetime2(3)");
+        b.Property(x => x.HasVmCostColumns);
+
         b.HasIndex(x => x.BlobPath)
             .HasDatabaseName("UX_IngestionLog_Blob")
             .IsUnique();

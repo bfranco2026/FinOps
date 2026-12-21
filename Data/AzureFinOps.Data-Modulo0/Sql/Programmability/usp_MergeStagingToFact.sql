@@ -58,6 +58,11 @@ BEGIN
 
             s.SkuId, s.SkuPriceId, s.PricingCategory,
 
+            -- Modulo Custo por VM. Fora do RowHash de proposito: o hash nao muda.
+            TRY_CONVERT(DECIMAL(38,10), s.ConsumedQuantity)          AS ConsumedQuantity,
+            s.SkuMeter,
+            s.x_SkuMeterCategory                                     AS SkuMeterCategory,
+
             JSON_VALUE(s.Tags, ''$.Environment'')                     AS Tag_Environment,
             JSON_VALUE(s.Tags, ''$.Application'')                     AS Tag_Application,
             JSON_VALUE(s.Tags, ''$.CostCenter'')                      AS Tag_CostCenter,
@@ -127,6 +132,9 @@ BEGIN
         SkuId,
         SkuPriceId,
         PricingCategory,
+        ConsumedQuantity,
+        SkuMeter,
+        SkuMeterCategory,
         Tag_Environment,
         Tag_Application,
         Tag_CostCenter,
@@ -176,6 +184,7 @@ BEGIN
                 CommitmentDiscountType, CommitmentDiscountCategory,
                 CommitmentDiscountStatus, CommitmentDiscountQuantity, CommitmentDiscountUnit,
                 SkuId, SkuPriceId, PricingCategory,
+                ConsumedQuantity, SkuMeter, SkuMeterCategory,
                 Tag_Environment, Tag_Application, Tag_CostCenter, Tag_Owner, TagsJson,
                 SourceBlobPath, RowHash)
         VALUES (src.ChargePeriodStart, src.ChargePeriodEnd, src.BillingPeriod,
@@ -190,6 +199,7 @@ BEGIN
                 src.CommitmentDiscountType, src.CommitmentDiscountCategory,
                 src.CommitmentDiscountStatus, src.CommitmentDiscountQuantity, src.CommitmentDiscountUnit,
                 src.SkuId, src.SkuPriceId, src.PricingCategory,
+                src.ConsumedQuantity, src.SkuMeter, src.SkuMeterCategory,
                 src.Tag_Environment, src.Tag_Application, src.Tag_CostCenter, src.Tag_Owner, src.TagsJson,
                 src.SourceBlobPath, src.RowHash);
 

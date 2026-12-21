@@ -85,6 +85,8 @@ Or use environment variables:
 
 ## Backend Publish
 
+> For production use `deploy/scripts/build-release.ps1` + `deploy/scripts/deploy-api.ps1` (see [deploy/UPDATE.md](../deploy/UPDATE.md)). `publish-iis-site.ps1` below is kept for local tests only: it requires a local appsettings.json and puts the placeholder web.config in the output.
+
 Publish backend only:
 - dotnet publish Backend/AzureFinOps.Api/AzureFinOps.Api.csproj -c Release -o publish-site
 

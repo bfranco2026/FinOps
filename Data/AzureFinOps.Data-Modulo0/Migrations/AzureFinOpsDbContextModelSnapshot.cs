@@ -17,7 +17,7 @@ namespace AzureFinOps.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.30")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -379,6 +379,9 @@ namespace AzureFinOps.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<decimal?>("ConsumedQuantity")
+                        .HasColumnType("decimal(38,10)");
+
                     b.Property<decimal?>("ContractedCost")
                         .HasColumnType("decimal(38,10)");
 
@@ -446,6 +449,14 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<string>("SkuId")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuMeter")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuMeterCategory")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("SkuPriceId")
                         .HasMaxLength(256)
@@ -664,6 +675,13 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<string>("SkuId")
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("SkuMeter")
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SkuMeterCategory")
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("x_SkuMeterCategory");
+
                     b.Property<string>("SkuPriceId")
                         .HasColumnType("nvarchar(256)");
 
@@ -705,17 +723,32 @@ namespace AzureFinOps.Data.Migrations
                     b.Property<string>("ErrorMessage")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ExportName")
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<byte[]>("FileHash")
                         .HasColumnType("varbinary(32)");
 
                     b.Property<DateTime?>("FinishedAtUtc")
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<bool?>("HasVmCostColumns")
+                        .HasColumnType("bit");
+
                     b.Property<string>("ManifestRunId")
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<long?>("RowsLoaded")
                         .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("RunEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("RunStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("RunSubmittedUtc")
+                        .HasColumnType("datetime2(3)");
 
                     b.Property<DateTime>("StartedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -735,6 +768,339 @@ namespace AzureFinOps.Data.Migrations
                         .HasDatabaseName("UX_IngestionLog_Blob");
 
                     b.ToTable("IngestionLog", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmBackupItem", b =>
+                {
+                    b.Property<long>("VmBackupItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmBackupItemId"));
+
+                    b.Property<string>("ProtectedItemName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ProtectionState")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateOnly>("SnapshotDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SourceResourceId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("VaultName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VaultSubscriptionName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("VmBackupItemId");
+
+                    b.HasIndex("SnapshotDate")
+                        .HasDatabaseName("IX_VmBackupItem_Date");
+
+                    b.ToTable("VmBackupItem", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmCostAllocation", b =>
+                {
+                    b.Property<long>("VmCostAllocationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmCostAllocationId"));
+
+                    b.Property<string>("BillingPeriod")
+                        .IsRequired()
+                        .HasColumnType("char(6)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("ResourceId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("VmResourceId")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.HasKey("VmCostAllocationId");
+
+                    b.HasIndex("BillingPeriod")
+                        .HasDatabaseName("IX_VmCostAllocation_Period");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("BillingPeriod"), new[] { "Category", "Cost" });
+
+                    b.ToTable("VmCostAllocation", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmCostPeriodSummary", b =>
+                {
+                    b.Property<string>("BillingPeriod")
+                        .HasColumnType("char(6)");
+
+                    b.Property<decimal>("Allocated")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<DateOnly>("ClosedOnDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("ComputedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<decimal>("Difference")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<string>("InventoryCoverage")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateOnly?>("InventorySnapshotFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("InventorySnapshotTo")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReservationOrdersWithoutPurchaseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SourceRunsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("StatusMessage")
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal>("TotalBilled")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<decimal>("Unallocated")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<int>("VmCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillingPeriod");
+
+                    b.ToTable("VmCostPeriodSummary", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmCostPeriodVm", b =>
+                {
+                    b.Property<long>("VmCostPeriodVmId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmCostPeriodVmId"));
+
+                    b.Property<string>("Application")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("BillingPeriod")
+                        .IsRequired()
+                        .HasColumnType("char(6)");
+
+                    b.Property<string>("Env")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResourceGroup")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SubscriptionName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VmResourceId")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.HasKey("VmCostPeriodVmId");
+
+                    b.HasIndex("BillingPeriod")
+                        .HasDatabaseName("IX_VmCostPeriodVm_Period");
+
+                    b.ToTable("VmCostPeriodVm", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmCostUnallocated", b =>
+                {
+                    b.Property<long>("VmCostUnallocatedId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmCostUnallocatedId"));
+
+                    b.Property<string>("BillingPeriod")
+                        .IsRequired()
+                        .HasColumnType("char(6)");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("decimal(38,10)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("ResourceType")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SubscriptionName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("VmCostUnallocatedId");
+
+                    b.HasIndex("BillingPeriod")
+                        .HasDatabaseName("IX_VmCostUnallocated_Period");
+
+                    b.ToTable("VmCostUnallocated", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmInventorySnapshot", b =>
+                {
+                    b.Property<long>("VmInventorySnapshotId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmInventorySnapshotId"));
+
+                    b.Property<DateTime>("CollectedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResourceGroup")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly>("SnapshotDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SubscriptionId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SubscriptionName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("TagApplication")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("TagEnv")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("VmName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("VmResourceId")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.HasKey("VmInventorySnapshotId");
+
+                    b.HasIndex("SnapshotDate")
+                        .HasDatabaseName("IX_VmInventorySnapshot_Date");
+
+                    b.ToTable("VmInventorySnapshot", "cost");
+                });
+
+            modelBuilder.Entity("AzureFinOps.Data.Entities.VmResourceRelation", b =>
+                {
+                    b.Property<long>("VmResourceRelationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("VmResourceRelationId"));
+
+                    b.Property<int?>("DiskSizeGB")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Relation")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateOnly>("SnapshotDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VmResourceId")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.HasKey("VmResourceRelationId");
+
+                    b.HasIndex("SnapshotDate")
+                        .HasDatabaseName("IX_VmResourceRelation_Date");
+
+                    b.ToTable("VmResourceRelation", "cost");
                 });
 #pragma warning restore 612, 618
         }

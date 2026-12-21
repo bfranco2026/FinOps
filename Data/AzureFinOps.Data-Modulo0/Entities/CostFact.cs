@@ -62,6 +62,12 @@ public class CostFact
     public string? SkuPriceId { get; set; }
     public string? PricingCategory { get; set; }
 
+    // Campos usados pela alocacao de custo por VM (modulo Custo por VM).
+    // Anulaveis: linhas carregadas antes deste modulo ficam NULL ate a recarga.
+    public decimal? ConsumedQuantity { get; set; }
+    public string? SkuMeter { get; set; }
+    public string? SkuMeterCategory { get; set; }
+
     // Tags mais usadas (extraidas do JSON no MERGE)
     public string? TagEnvironment { get; set; }
     public string? TagApplication { get; set; }

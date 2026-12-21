@@ -21,6 +21,7 @@
         <a routerLink="/category-dashboard" #rlaCategory="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaCategory.isActive ? 'page' : null" class="subscription-chip nav-btn">Category</a>
         <a routerLink="/advisor-dashboard" #rlaAdvisor="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaAdvisor.isActive ? 'page' : null" class="subscription-chip nav-btn">AHB</a>
         <a routerLink="/reservations-dashboard" #rlaReservations="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaReservations.isActive ? 'page' : null" class="subscription-chip nav-btn">Reservations</a>
+        <a routerLink="/vm-cost-dashboard" #rlaVmCost="routerLinkActive" routerLinkActive="subscription-chip--active" [attr.aria-current]="rlaVmCost.isActive ? 'page' : null" class="subscription-chip nav-btn">VM Cost</a>
       </nav>
 
       <button type="button" class="theme-toggle" (click)="toggleTheme()" [attr.aria-label]="themeAriaLabel()">

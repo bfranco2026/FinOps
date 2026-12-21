@@ -20,6 +20,7 @@
 # Requisitos: ver requirements.txt
 # =============================================================================
 
+import argparse
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ import pyodbc
 from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient
 from dotenv import load_dotenv
+
+import vm_cost_allocation
 
 
 # Carrega .env local (mesmo diretorio do script) antes de ler os os.getenv().
@@ -73,6 +76,17 @@ COMMITMENT_TABLE = "cost.AzureCommitment"
 RESERVATIONS_API_VERSION = os.getenv("RESERVATIONS_API_VERSION", "2022-11-01")
 SAVINGS_PLANS_API_VERSION = os.getenv("SAVINGS_PLANS_API_VERSION", "2022-11-01")
 
+# Modulo Custo por VM (ver Docs/Plano_Dashboard_Custo_por_VM.md)
+VM_COST_ENABLED = os.getenv("VM_COST_ENABLED", "1") == "1"
+VM_COST_SUBSCRIPTIONS = [
+    part.strip()
+    for part in os.getenv(
+        "VM_COST_SUBSCRIPTIONS",
+        "Production,Infrastructure,SWMINTL Azure Subscription,Dev/Test",
+    ).split(",")
+    if part.strip()
+]
+
 # Colunas FOCUS que queremos persistir no staging (subset pratico).
 # Se o export trouxer nomes ligeiramente diferentes por versao, o mapeamento
 # em COLUMN_ALIASES resolve.
@@ -94,6 +108,8 @@ FOCUS_COLUMNS = [
     "SkuId", "SkuPriceId", "PricingCategory",
     "ProviderName", "PublisherName", "InvoiceIssuerName",
     "Tags",
+    # Modulo Custo por VM
+    "SkuMeter", "x_SkuMeterCategory",
 ]
 
 # Aliases para tolerar variacoes de versao FOCUS (1.0 / 1.0r2 / 1.2)
@@ -148,7 +164,65 @@ def blob_already_ingested(conn, blob_path: str) -> bool:
     return bool(row and row[0] == "DONE")
 
 
-def log_ingestion_start(conn, blob_path, run_id, billing_period, file_hash):
+def extract_run_metadata(manifest: dict) -> dict:
+    """Nome do export e datas do run (manifest.json), usados no fechamento do mes."""
+    run_info = manifest.get("runInfo") or {}
+    export_config = manifest.get("exportConfig") or {}
+
+    def _date(value):
+        try:
+            return datetime.fromisoformat(str(value)[:10]).date() if value else None
+        except ValueError:
+            return None
+
+    def _datetime(value):
+        if not value:
+            return None
+        text = str(value).replace("Z", "+00:00")
+        # fromisoformat do Python 3.10 aceita no maximo 6 casas decimais
+        text = re.sub(r"(\.\d{6})\d+", r"\1", text)
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
+
+    return {
+        "export_name": export_config.get("exportName"),
+        "run_start": _date(run_info.get("startDate")),
+        "run_end": _date(run_info.get("endDate")),
+        "run_submitted": _datetime(run_info.get("submittedTime")),
+    }
+
+
+def backfill_run_metadata(conn, parts: List[str], run_meta: dict) -> None:
+    """
+    Preenche ExportName/RunStartDate/RunEndDate/RunSubmittedUtc de blobs ja ingeridos
+    antes do modulo Custo por VM. Nao altera HasVmCostColumns nem dados de custo.
+    """
+    if not parts or not run_meta.get("export_name"):
+        return
+    cur = conn.cursor()
+    for part in parts:
+        cur.execute(
+            """
+            UPDATE cost.IngestionLog
+            SET ExportName = ?, RunStartDate = ?, RunEndDate = ?, RunSubmittedUtc = ?
+            WHERE BlobPath = ? AND ExportName IS NULL
+            """,
+            run_meta["export_name"],
+            run_meta["run_start"],
+            run_meta["run_end"],
+            run_meta["run_submitted"],
+            part,
+        )
+    conn.commit()
+
+
+def log_ingestion_start(conn, blob_path, run_id, billing_period, file_hash, run_meta: dict | None = None):
+    run_meta = run_meta or {}
     cur = conn.cursor()
 
     # Reaproveita a linha existente quando o blob ja foi tentado antes
@@ -175,6 +249,11 @@ def log_ingestion_start(conn, blob_path, run_id, billing_period, file_hash):
             SET ManifestRunId = ?,
                 BillingPeriod = ?,
                 FileHash = ?,
+                ExportName = ?,
+                RunStartDate = ?,
+                RunEndDate = ?,
+                RunSubmittedUtc = ?,
+                HasVmCostColumns = 1,
                 RowsLoaded = NULL,
                 Status = 'STARTED',
                 ErrorMessage = NULL,
@@ -185,6 +264,10 @@ def log_ingestion_start(conn, blob_path, run_id, billing_period, file_hash):
             run_id,
             billing_period,
             file_hash,
+            run_meta.get("export_name"),
+            run_meta.get("run_start"),
+            run_meta.get("run_end"),
+            run_meta.get("run_submitted"),
             ingestion_id,
         )
         conn.commit()
@@ -192,11 +275,18 @@ def log_ingestion_start(conn, blob_path, run_id, billing_period, file_hash):
 
     cur.execute(
         """
-        INSERT INTO cost.IngestionLog (BlobPath, ManifestRunId, BillingPeriod, FileHash, Status)
+        INSERT INTO cost.IngestionLog (
+            BlobPath, ManifestRunId, BillingPeriod, FileHash, Status,
+            ExportName, RunStartDate, RunEndDate, RunSubmittedUtc, HasVmCostColumns
+        )
         OUTPUT INSERTED.IngestionId
-        VALUES (?, ?, ?, ?, 'STARTED')
+        VALUES (?, ?, ?, ?, 'STARTED', ?, ?, ?, ?, 1)
         """,
         blob_path, run_id, billing_period, file_hash,
+        run_meta.get("export_name"),
+        run_meta.get("run_start"),
+        run_meta.get("run_end"),
+        run_meta.get("run_submitted"),
     )
     ingestion_id = cur.fetchone()[0]
     conn.commit()
@@ -600,6 +690,208 @@ def sync_resource_inventory(conn):
     total = bulk_upsert_inventory(conn, df)
     log.info("Inventario Azure sincronizado: %d linha(s).", total)
     return total
+
+
+# -----------------------------------------------------------------------------
+# Modulo Custo por VM: snapshot diario do inventario de VM (Resource Graph)
+# Substitui Get-AzVM / Get-AzRecoveryServicesBackupItem do VMInventory.
+# -----------------------------------------------------------------------------
+VM_SNAPSHOT_QUERIES = {
+    "vms": r"""
+resources
+| where type =~ 'microsoft.compute/virtualmachines'
+| project
+    id, name, subscriptionId, resourceGroup, location, tags,
+    size = tostring(properties.hardwareProfile.vmSize),
+    osDiskId = tostring(properties.storageProfile.osDisk.managedDisk.id),
+    osDiskName = tostring(properties.storageProfile.osDisk.name),
+    dataDisks = properties.storageProfile.dataDisks,
+    nics = properties.networkProfile.networkInterfaces
+""",
+    "disks": r"""
+resources
+| where type =~ 'microsoft.compute/disks'
+| project id, name, diskSizeGB = toint(properties.diskSizeGB)
+""",
+    "nics": r"""
+resources
+| where type =~ 'microsoft.network/networkinterfaces'
+| project id, ipConfigurations = properties.ipConfigurations
+""",
+    "backup": r"""
+recoveryservicesresources
+| where type =~ 'microsoft.recoveryservices/vaults/backupfabrics/protectioncontainers/protecteditems'
+| where tostring(properties.backupManagementType) =~ 'AzureIaasVM'
+| project
+    id, subscriptionId,
+    friendlyName = tostring(properties.friendlyName),
+    sourceResourceId = tostring(properties.sourceResourceId),
+    protectionState = tostring(properties.protectionState)
+""",
+}
+
+
+def run_resource_graph_paged(query: str, bearer_token: str, subscriptions: List[str] | None) -> List[dict]:
+    rows: List[dict] = []
+    skip_token = None
+    while True:
+        response = invoke_resource_graph_query(query, bearer_token, subscriptions=subscriptions, skip_token=skip_token)
+        rows.extend(response.get("data") or [])
+        skip_token = response.get("skipToken") or response.get("$skipToken")
+        if not skip_token:
+            return rows
+
+
+def get_tag_value(tags, name: str):
+    """Leitura de tag sem diferenciar maiusculas (como o Get-TagValue do VMInventory)."""
+    if not isinstance(tags, dict):
+        return None
+    for key, value in tags.items():
+        if str(key).lower() == name.lower():
+            return None if value is None else str(value)
+    return None
+
+
+def build_vm_snapshot(raw: dict, subscription_map: dict[str, str], vm_subscriptions: List[str]) -> tuple[list, list, list]:
+    """
+    Converte as respostas do Resource Graph nas linhas de VmInventorySnapshot,
+    VmResourceRelation e VmBackupItem. Funcao pura (testavel sem Azure).
+    """
+    wanted = {name.lower() for name in vm_subscriptions}
+    sub_name = lambda sid: subscription_map.get(str(sid), str(sid))  # noqa: E731
+
+    disk_size = {str(d["id"]).lower(): d.get("diskSizeGB") for d in raw.get("disks", [])}
+    nic_pips: dict[str, list] = {}
+    for nic in raw.get("nics", []):
+        pips = []
+        for cfg in nic.get("ipConfigurations") or []:
+            pip = ((cfg.get("properties") or {}).get("publicIPAddress") or {}).get("id")
+            if pip:
+                pips.append(str(pip))
+        nic_pips[str(nic["id"]).lower()] = pips
+
+    vm_rows, rel_rows = [], []
+    for vm in raw.get("vms", []):
+        sname = sub_name(vm.get("subscriptionId"))
+        if sname.lower() not in wanted:
+            continue
+        vm_id = str(vm["id"]).lower()
+        vm_rows.append({
+            "VmResourceId": vm_id,
+            "VmName": vm.get("name"),
+            "SubscriptionId": vm.get("subscriptionId"),
+            "SubscriptionName": sname,
+            "ResourceGroup": vm.get("resourceGroup"),
+            "Location": vm.get("location"),
+            "Size": vm.get("size"),
+            "TagApplication": get_tag_value(vm.get("tags"), "Application"),
+            "TagEnv": get_tag_value(vm.get("tags"), "Env"),
+        })
+        disks = []
+        if vm.get("osDiskId"):
+            disks.append(("OS_DISK", vm["osDiskId"], vm.get("osDiskName")))
+        for dd in vm.get("dataDisks") or []:
+            did = ((dd or {}).get("managedDisk") or {}).get("id")
+            if did:
+                disks.append(("DATA_DISK", did, dd.get("name")))
+        for relation, did, dname in disks:
+            rel_rows.append({
+                "VmResourceId": vm_id,
+                "ResourceId": str(did).lower(),
+                "Relation": relation,
+                "ResourceName": dname or str(did).rsplit("/", 1)[-1],
+                "DiskSizeGB": disk_size.get(str(did).lower()),
+            })
+        for nic in vm.get("nics") or []:
+            for pip in nic_pips.get(str((nic or {}).get("id", "")).lower(), []):
+                rel_rows.append({
+                    "VmResourceId": vm_id,
+                    "ResourceId": pip.lower(),
+                    "Relation": "PUBLIC_IP",
+                    "ResourceName": pip.rsplit("/", 1)[-1],
+                    "DiskSizeGB": None,
+                })
+
+    bk_rows = []
+    for item in raw.get("backup", []):
+        sname = sub_name(item.get("subscriptionId"))
+        if sname.lower() not in wanted:
+            continue
+        match = re.search(r"/vaults/([^/]+)/", str(item.get("id", "")), flags=re.IGNORECASE)
+        if not match:
+            continue
+        source = item.get("sourceResourceId") or ""
+        bk_rows.append({
+            "VaultName": match.group(1),
+            "VaultSubscriptionName": sname,
+            # Mesmo criterio do VMInventory: ultimo segmento do SourceResourceId, senao o nome do item.
+            "ProtectedItemName": source.rsplit("/", 1)[-1] if source else item.get("friendlyName"),
+            "SourceResourceId": source.lower() or None,
+            "ProtectionState": item.get("protectionState"),
+        })
+    return vm_rows, rel_rows, bk_rows
+
+
+def write_vm_snapshot(conn, snapshot_date, vm_rows: list, rel_rows: list, bk_rows: list) -> None:
+    """Regrava o snapshot do dia numa transacao (reexecucao no mesmo dia substitui)."""
+    cur = conn.cursor()
+    cur.fast_executemany = True
+    for table in ("VmInventorySnapshot", "VmResourceRelation", "VmBackupItem"):
+        cur.execute(f"DELETE FROM cost.{table} WHERE SnapshotDate = ?", snapshot_date)
+    if vm_rows:
+        cur.executemany(
+            "INSERT INTO cost.VmInventorySnapshot (SnapshotDate, VmResourceId, VmName, SubscriptionId, SubscriptionName, "
+            "ResourceGroup, Location, Size, TagApplication, TagEnv) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(snapshot_date, r["VmResourceId"], r["VmName"], r["SubscriptionId"], r["SubscriptionName"],
+              r["ResourceGroup"], r["Location"], r["Size"], r["TagApplication"], r["TagEnv"]) for r in vm_rows],
+        )
+    if rel_rows:
+        cur.executemany(
+            "INSERT INTO cost.VmResourceRelation (SnapshotDate, VmResourceId, ResourceId, Relation, ResourceName, DiskSizeGB) "
+            "VALUES (?,?,?,?,?,?)",
+            [(snapshot_date, r["VmResourceId"], r["ResourceId"], r["Relation"], r["ResourceName"], r["DiskSizeGB"])
+             for r in rel_rows],
+        )
+    if bk_rows:
+        cur.executemany(
+            "INSERT INTO cost.VmBackupItem (SnapshotDate, VaultName, VaultSubscriptionName, ProtectedItemName, "
+            "SourceResourceId, ProtectionState) VALUES (?,?,?,?,?,?)",
+            [(snapshot_date, r["VaultName"], r["VaultSubscriptionName"], r["ProtectedItemName"],
+              r["SourceResourceId"], r["ProtectionState"]) for r in bk_rows],
+        )
+    conn.commit()
+
+
+def sync_vm_inventory_snapshot(conn) -> int:
+    log.info("Iniciando snapshot do inventario de VM (Custo por VM).")
+    subscription_map = get_resource_graph_subscription_map()
+    missing = [n for n in VM_COST_SUBSCRIPTIONS if n.lower() not in {v.lower() for v in subscription_map.values()}]
+    if missing:
+        # Sem acesso a uma subscription esperada o snapshot ficaria incompleto: falha em vez de gravar parcial.
+        raise RuntimeError(f"Subscriptions de VM sem acesso no Resource Graph: {missing}")
+    bearer_token = get_azure_management_token()
+    subscriptions = parse_resource_graph_subscriptions() or list(subscription_map.keys()) or None
+    if subscriptions is not None:
+        scoped = {s.lower() for s in subscriptions}
+        out_of_scope = [
+            name for sid, name in subscription_map.items()
+            if name.lower() in {n.lower() for n in VM_COST_SUBSCRIPTIONS} and sid.lower() not in scoped
+        ]
+        if out_of_scope:
+            raise RuntimeError(
+                f"Subscriptions de VM fora de AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS: {out_of_scope}"
+            )
+    raw = {key: run_resource_graph_paged(q, bearer_token, subscriptions) for key, q in VM_SNAPSHOT_QUERIES.items()}
+    vm_rows, rel_rows, bk_rows = build_vm_snapshot(raw, subscription_map, VM_COST_SUBSCRIPTIONS)
+    if not vm_rows:
+        raise RuntimeError("Resource Graph nao retornou nenhuma VM nas subscriptions configuradas.")
+    snapshot_date = datetime.now(timezone.utc).date()
+    write_vm_snapshot(conn, snapshot_date, vm_rows, rel_rows, bk_rows)
+    log.info(
+        "Snapshot de VM %s: vms=%d relacoes=%d itens de backup=%d",
+        snapshot_date, len(vm_rows), len(rel_rows), len(bk_rows),
+    )
+    return len(vm_rows)
 
 
 def build_retail_prices_url(skip: int = 0) -> str:
@@ -1266,9 +1558,44 @@ def merge_to_fact(conn, source_blob: str):
 # -----------------------------------------------------------------------------
 # Orquestracao
 # -----------------------------------------------------------------------------
-def main():
-    started_at = datetime.now(timezone.utc)
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Coleta FOCUS -> SQL Server (AzureFinOps).")
+    parser.add_argument(
+        "--recompute",
+        metavar="AAAAMM",
+        action="append",
+        help=(
+            "Somente recalcula o Custo por VM do mes informado (pode repetir). "
+            "O mes precisa estar consolidado. Nao executa a coleta."
+        ),
+    )
+    args = parser.parse_args(argv)
+    for period in args.recompute or []:
+        if not re.fullmatch(r"\d{6}", period):
+            parser.error(f"--recompute espera AAAAMM, recebido: {period}")
+    return args
+
+
+def run_recompute_only(periods: List[str]) -> None:
+    conn = get_sql_connection()
+    try:
+        counts = vm_cost_allocation.run_vm_cost_allocation(conn, recompute=periods)
+    finally:
+        conn.close()
+    if any(status != vm_cost_allocation.STATUS_PUBLISHED for status in counts):
+        log.warning("Recalculo com meses nao publicados: %s", counts)
+        sys.exit(2)
+    log.info("Recalculo concluido: %s", counts)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     configure_sdk_logging()
+    if args.recompute:
+        run_recompute_only(args.recompute)
+        return
+
+    started_at = datetime.now(timezone.utc)
     log.info("Iniciando coleta de custos Azure (FOCUS).")
 
     blob_service = get_blob_service()
@@ -1291,12 +1618,14 @@ def main():
         retail_rows = 0
         commitment_error = 0
         commitment_rows = 0
+        vm_cost_error = 0
         errors: List[Tuple[str, str]] = []
 
         for manifest_path in manifest_paths:
             manifest = read_manifest(container, manifest_path)
             run_id = manifest.get("runInfo", {}).get("runId") or manifest.get("runId")
             billing_period = extract_billing_period(manifest, manifest_path)
+            run_meta = extract_run_metadata(manifest)
 
             parts = get_part_paths(manifest)
             if not parts:
@@ -1306,6 +1635,7 @@ def main():
 
             manifests_with_parts += 1
             blobs_total += len(parts)
+            backfill_run_metadata(conn, parts, run_meta)
 
             log.info(
                 "Processando manifest %s (runId=%s, billingPeriod=%s) com %d part(s).",
@@ -1332,7 +1662,7 @@ def main():
                 file_hash = sha256_bytes(raw)
 
                 ingestion_id = log_ingestion_start(
-                    conn, part, run_id, billing_period, file_hash
+                    conn, part, run_id, billing_period, file_hash, run_meta
                 )
                 if ingestion_id is None:
                     blobs_skipped += 1
@@ -1398,9 +1728,32 @@ def main():
             commitment_error += 1
             errors.append(("AzureCommitmentApi", err_msg))
 
+        if VM_COST_ENABLED:
+            try:
+                vm_rows = sync_vm_inventory_snapshot(conn)
+                log.info("Resumo do snapshot de VM: vms=%d", vm_rows)
+            except Exception as ex:  # noqa: BLE001
+                conn.rollback()
+                err_msg = f"{type(ex).__name__}: {str(ex)}"
+                log.error("Falha no snapshot de inventario de VM: %s", err_msg)
+                vm_cost_error += 1
+                errors.append(("VmInventorySnapshot", err_msg))
+
+            try:
+                counts = vm_cost_allocation.run_vm_cost_allocation(conn)
+                if counts.get(vm_cost_allocation.STATUS_INCONSISTENT):
+                    vm_cost_error += 1
+                    errors.append(("VmCostAllocation", f"Meses inconsistentes: {counts}"))
+            except Exception as ex:  # noqa: BLE001
+                conn.rollback()
+                err_msg = f"{type(ex).__name__}: {str(ex)}"
+                log.error("Falha na alocacao de custo por VM: %s", err_msg)
+                vm_cost_error += 1
+                errors.append(("VmCostAllocation", err_msg))
+
         duration = datetime.now(timezone.utc) - started_at
         log.info(
-            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, retailError=%d, retailRows=%d, commitmentError=%d, commitmentRows=%d, rows=%d, duracao=%s",
+            "Resumo da execucao: manifests=%d (com parts=%d, sem parts=%d), blobs=%d (done=%d, skipped=%d, error=%d), inventoryError=%d, retailError=%d, retailRows=%d, commitmentError=%d, commitmentRows=%d, vmCostError=%d, rows=%d, duracao=%s",
             manifests_total,
             manifests_with_parts,
             manifests_without_parts,
@@ -1413,20 +1766,22 @@ def main():
             retail_rows,
             commitment_error,
             commitment_rows,
+            vm_cost_error,
             rows_total,
             str(duration).split(".")[0],
         )
 
-        if blobs_error > 0 or inventory_error > 0 or retail_error > 0 or commitment_error > 0:
+        if blobs_error > 0 or inventory_error > 0 or retail_error > 0 or commitment_error > 0 or vm_cost_error > 0:
             log.warning("Erros na execucao (%d):", len(errors))
             for idx, (blob_path, err_msg) in enumerate(errors, start=1):
                 log.warning("  %d) %s -> %s", idx, blob_path, err_msg)
             log.warning(
-                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d retailErrors=%d commitmentErrors=%d",
+                "Coleta finalizada com erros. blobErrors=%d inventoryErrors=%d retailErrors=%d commitmentErrors=%d vmCostErrors=%d",
                 blobs_error,
                 inventory_error,
                 retail_error,
                 commitment_error,
+                vm_cost_error,
             )
             sys.exit(2)
         else:
