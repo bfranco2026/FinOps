@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Site IIS do FinOps (API .NET 8 + Angular em wwwroot), hospedado in-process pelo ASP.NET Core Module.
-  Ver deploy/DEPLOY.md, secao 5.
+  Ver deploy/DEPLOY.md, secao 7.
 
-  Este arquivo e a copia DO SERVIDOR: preencha os REPLACE_WITH_* em C:\inetpub\FinOps\web.config e nunca o
-  sobrescreva nas atualizacoes (deploy-api.ps1 e o robocopy de UPDATE.md usam /XF web.config appsettings*.json).
+  NENHUM valor aqui e secreto:
+    - o SQL e acessado com Integrated Security pela identidade do app pool (gMSA SWMINTL\_svc_finops$);
+    - a identidade do app registration (TenantId, ClientId, ClientSecret) fica no Key Vault, nos segredos
+      "FinOps" + "Azure" + TenantId|ClientId|ClientSecret (separados por dois hifens; ver DEPLOY.md 3.2),
+      lidos com a managed identity do Azure Arc do servidor.
+  Em Production a API NAO inicia se encontrar AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, senha na
+  connection string ou KeyVault__Uri vazio.
 
-  ATENCAO (estado atual): AZURE_CLIENT_SECRET e a senha do SQL ficam neste arquivo, em texto puro. Restrinja o
-  acesso a pasta (DEPLOY.md, 4.3). O Docs/Plano_Modernizacao_Seguranca.md remove os dois (Key Vault + gMSA).
+  Copie para C:\inetpub\FinOps\web.config e troque o REPLACE_WITH_SUBSCRIPTION_ID. Essa copia e a do servidor:
+  as atualizacoes nunca a sobrescrevem (deploy-api.ps1 usa /XF web.config appsettings*.json).
 
   A autenticacao Windows NAO e configurada aqui: o IIS bloqueia essas secoes fora do applicationHost.config e um
-  bloco aqui causa HTTP 500.19. Ela e feita por site, em DEPLOY.md 4.2.
-
-  Se o servidor ja tem a connection string em appsettings.json / appsettings.Production.json, mantenha-a la e
-  remova a linha ConnectionStrings__AzureFinOps abaixo: nao deixe a mesma configuracao em dois lugares.
+  bloco aqui causa HTTP 500.19. Ela e feita por site, em DEPLOY.md 6.5.
 -->
 <configuration>
   <location path="." inheritInChildApplications="false">
@@ -21,17 +23,31 @@
       <handlers>
         <add name="aspNetCore" path="*" verb="*" modules="AspNetCoreModuleV2" resourceType="Unspecified" />
       </handlers>
-      <aspNetCore processPath="dotnet" arguments=".\AzureFinOps.Api.dll" stdoutLogEnabled="false" stdoutLogFile=".\logs\stdout" hostingModel="InProcess">
+
+      <aspNetCore processPath="dotnet"
+                  arguments=".\AzureFinOps.Api.dll"
+                  hostingModel="InProcess"
+                  stdoutLogEnabled="false"
+                  stdoutLogFile=".\logs\stdout"
+                  forwardWindowsAuthToken="true">
         <environmentVariables>
           <environmentVariable name="ASPNETCORE_ENVIRONMENT" value="Production" />
-          <environmentVariable name="ConnectionStrings__AzureFinOps" value="Server=pir-sql-db01.swmintl.com;Database=FinOps;User Id=REPLACE_WITH_SQL_LOGIN;Password=REPLACE_WITH_SQL_PASSWORD;Encrypt=True;TrustServerCertificate=True;" />
-          <!-- Forecast (Cost Management API): identidade do app registration -->
-          <environmentVariable name="AZURE_TENANT_ID" value="REPLACE_WITH_TENANT_ID" />
-          <environmentVariable name="AZURE_CLIENT_ID" value="REPLACE_WITH_CLIENT_ID" />
-          <environmentVariable name="AZURE_CLIENT_SECRET" value="REPLACE_WITH_CLIENT_SECRET" />
-          <environmentVariable name="AZURE_COSTMANAGEMENT_SCOPE" value="subscriptions/REPLACE_WITH_SUBSCRIPTION_ID" />
+          <environmentVariable name="ConnectionStrings__AzureFinOps" value="Server=pir-sql-db01.swmintl.com;Database=FinOps;Integrated Security=SSPI;Encrypt=True;TrustServerCertificate=True;" />
+          <environmentVariable name="KeyVault__Uri" value="https://swm-kv-infra01.vault.azure.net/" />
+          <!-- Forecast (Cost Management API): subscriptions/<id> ou providers/Microsoft.Management/managementGroups/<id> -->
+          <environmentVariable name="AzureCostManagement__Scope" value="subscriptions/REPLACE_WITH_SUBSCRIPTION_ID" />
         </environmentVariables>
       </aspNetCore>
+
+      <security>
+        <requestFiltering removeServerHeader="true" />
+      </security>
+
+      <httpProtocol>
+        <customHeaders>
+          <remove name="X-Powered-By" />
+        </customHeaders>
+      </httpProtocol>
     </system.webServer>
   </location>
 </configuration>

@@ -1,163 +1,342 @@
 # FinOps — Guia de atualização
 
 Como atualizar um ambiente já instalado ([DEPLOY.md](DEPLOY.md)): **banco** (migrations do EF Core), **coletor** e
-**API + frontend**. Servidor: `pir-app-iis01`; SQL Server: `pir-sql-db01.swmintl.com`; site: `http://finops.swmintl.com`.
-Resumo só com os comandos: [UPDATE_SUM.md](UPDATE_SUM.md).
+**API + frontend**. Servidor: `pir-app-iis01`. SQL Server: `pir-sql-db01.swmintl.com`. Site: `https://finops.swmintl.com`.
+Para ver só os comandos: [UPDATE_SUM.md](UPDATE_SUM.md).
 
-> O script completo do schema (`migrations script --idempotent` sem argumentos) é **só para criar um banco novo**. Um
-> banco existente é atualizado com as migrations que faltam (seção 2).
-
-**Atualizando para a release do Custo por VM? Comece pela [seção 0](#0-esta-release-custo-por-vm-e-coletor-em-cservices)**.
-
-Reserve de 15 a 30 minutos (mais a recarga da seção 0, passo 5). Rode tudo da **máquina de build** (repositório,
-.NET 8 SDK, Node.js 22 LTS), exceto onde o passo diz "no servidor". Os comandos com `Invoke-Command` precisam de
-PowerShell remoting para o `pir-app-iis01`; sem ele, rode os mesmos comandos no servidor, em PowerShell elevado.
+**Esta release (versão 2: Custo por VM + segurança) se aplica de uma vez, pela [seção 0](#0-esta-release-versão-2-custo-por-vm--segurança).**
+As seções 1 a 8 são para as atualizações seguintes.
 
 ---
 
-## 0. Esta release: Custo por VM e coletor em `C:\Services`
+## 0. Esta release: versão 2 (Custo por VM + segurança)
 
-**O que muda.**
-- **Banco:** uma migration só aditiva (`AddVmCostAllocation`): colunas novas anuláveis em `CostFact`, `Focus_Staging` e
-  `IngestionLog`, 7 tabelas novas, a view `vw_VmCostPerVm` e a procedure de merge gravando 3 colunas a mais. O
-  `RowHash` não muda.
-- **Coletor:**
-  - código novo: snapshot diário do inventário de VM e alocação mensal do Custo por VM;
-  - **pasta nova** `C:\Services\FinOpsCollector`, no lugar de `C:\FinOps\AzureFinOps.Collect-Modulo1`;
-  - **task nova** `AzureFinOps-Collect`, no lugar de `AzurreFinOps Collect`.
-- **API + frontend:** a tela nova **VM Cost** e os endpoints `/api/v1/vm-costs/*`.
+**De → para:**
 
-**O que não muda.** Os dashboards existentes (Main, Category, AHB, Reservations) e os números deles. As credenciais,
-o `.env`, o `web.config` e o site IIS também não mudam.
+| | Hoje (produção) | Versão 2 |
+|---|---|---|
+| Site | `http://finops.swmintl.com`, app pool `ApplicationPoolIdentity` | `https://finops.swmintl.com` (autoassinado), app pool como gMSA `SWMINTL\_svc_finops$`, Kerberos |
+| Segredos | Client secret e senha SQL no `web.config` e no `.env` | Nenhum em disco: app registration no Key Vault `swm-kv-infra01` |
+| SQL | Logins SQL com senha | gMSA com Integrated Security |
+| Coletor | `C:\FinOps\AzureFinOps.Collect-Modulo1`, task `AzurreFinOps Collect` | `C:\Services\FinOpsCollector`, task `AzureFinOps-Collect` como gMSA |
+| Funcionalidade | — | Dashboard **VM Cost**, snapshot diário de inventário de VM e alocação mensal |
 
-**Seguro enquanto roda.** A migration só cria tabelas e colunas anuláveis, então a versão atual do coletor e da API
-continua funcionando no schema novo até o deploy das versões novas. O inverso não vale: o coletor novo grava colunas
-que só existem depois da migration. **Ordem: banco → coletor → API + frontend → recarga.**
+**O que não muda:** os dashboards existentes e os números deles. A migration é só aditiva, e a recarga de ago–nov/2026
+regrava as mesmas linhas. O passo B6 confere isso. O app registration continua o mesmo: o secret novo vem depois
+(passo C4).
 
-### Passo 1. Código e pacote (máquina de build)
+**Três fases:**
+- **A. Preparação:** dias antes, sem impacto para os usuários.
+- **B. Janela de deploy:** fora do horário. Cerca de 2 horas, mais o tempo da coleta.
+- **C. Limpeza:** depois de uma semana estável.
+
+Marque cada item ao concluir.
+
+### Fase A: preparação (sem impacto)
+
+**A1. Pré-checagens** (no `pir-app-iis01`, PowerShell elevado). Guarde a saída: ela é a referência do rollback.
+
+```powershell
+Resolve-DnsName finops.swmintl.com | Format-Table Name, Type, IPAddress, NameHost    # precisa ser Type = A (não CNAME)
+setspn -Q HTTP/finops.swmintl.com                                                   # precisa dar "No such SPN found"
+Get-Service himds | Format-Table Name, Status                                       # Running (Azure Arc)
+[Environment]::GetEnvironmentVariable('IDENTITY_ENDPOINT', 'Machine')               # não vazio
+Resolve-DnsName swm-kv-infra01.vault.azure.net                                      # IP 10.x
+
+Import-Module WebAdministration
+Get-Website FinOps | Format-Table Name, State, PhysicalPath, applicationPool -AutoSize
+Get-WebBinding -Name FinOps | Format-Table protocol, bindingInformation, sslFlags -AutoSize
+Get-ItemProperty "IIS:\AppPools\$((Get-Website FinOps).applicationPool)" -Name processModel | Format-List identityType, userName
+(Get-ScheduledTask -TaskName 'AzurreFinOps Collect').Principal | Format-List UserId, LogonType
+(Get-ScheduledTask -TaskName 'AzurreFinOps Collect').Triggers | Format-Table StartBoundary, Enabled
+py -3 -c "import sys; print(sys.version, sys.executable)"
+Get-OdbcDriver -Name 'ODBC Driver 18 for SQL Server' | Format-Table Name, Platform
+```
+
+Se o nome for CNAME, peça ao time de DNS um registro A antes de seguir. Se o SPN já existir em outra conta, resolva com
+o time de AD antes de seguir.
+- [ ] A1 ok
+
+**A2. Active Directory:** [DEPLOY.md §1.1 e §1.2](DEPLOY.md#1-active-directory). Cria a gMSA (sem o SPN), exige um
+**reboot** do servidor (combine a janela com o BackupOps) e o direito *Log on as a batch job*.
+- [ ] `Test-ADServiceAccount _svc_finops` = True e direito de batch concedido
+
+**A3. SQL:** login e GRANTs da gMSA, [DEPLOY.md §2.2](DEPLOY.md#22-acesso-da-gmsa). É aditivo: os logins SQL atuais
+continuam funcionando até a fase C.
+- [ ] A3 ok
+
+**A4. Key Vault:** [DEPLOY.md §3.1 e §3.2](DEPLOY.md#3-azure-key-vault-swm-kv-infra01). Grave os três segredos
+`FinOps--Azure--*` com o app registration **atual**:
+- Tenant ID e Client ID: os mesmos de `AZURE_TENANT_ID` e `AZURE_CLIENT_ID` do `.env` atual
+  (`C:\FinOps\AzureFinOps.Collect-Modulo1\.env`).
+- Client secret: o `AZURE_CLIENT_SECRET` desse mesmo arquivo. Abra o arquivo no servidor e cole o valor no prompt do
+  `Read-Host`. Não o copie para outro lugar.
+- Expiração: a do secret atual (Azure Portal > App registrations > Certificates & secrets).
+
+O secret novo entra no passo C4.
+- [ ] Três segredos listados por `az keyvault secret list ... starts_with(name, 'FinOps--')`
+
+**A5. Python e ODBC:** se A1 mostrou o Python em `C:\Users\...` ou sem o ODBC 18, siga
+[DEPLOY.md §5.3 e §5.4](DEPLOY.md#5-servidor-iis-net-python-e-odbc-no-pir-app-iis01-powershell-elevado).
+- [ ] Python em `C:\Program Files\...` e ODBC 18 instalado
+
+**A6. Certificado:**
+1. Crie o autoassinado e exporte o `.cer` ([DEPLOY.md §6.4.1 e §6.4.2](DEPLOY.md#64-https-certificado-autoassinado)).
+2. Peça ao time de AD a GPO de *Trusted Root* com antecedência. Sem ela, os usuários veem um aviso e precisam aceitá-lo.
+3. **Não** crie o binding ainda: ele é criado no passo B7.
+- [ ] Certificado no `Cert:\LocalMachine\My` e GPO pedida
+
+**A7. Build:** da máquina de build.
 
 ```powershell
 cd D:\GitRepo\FinOps
 git pull
 .\deploy\scripts\build-release.ps1          # testes + C:\Deploy\FinOps\Api e \Collector
 ```
+- [ ] Pacote gerado; anote o commit de `C:\Deploy\FinOps\Api\version.txt`
 
-### Passo 2. Banco (máquina de build; sua conta precisa de db_owner ou db_ddladmin no `FinOps`)
+### Fase B: janela de deploy (fora do horário)
 
-Faça a seção 2 inteira (backup, lista, conferência e update). Depois conceda ao **login do coletor** (o `Uid` de
-`SQL_CONNECTION_STRING` no `.env` do servidor) as permissões das tabelas novas:
-
-```sql
-USE FinOps;
-GRANT INSERT, DELETE ON cost.VmInventorySnapshot TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmResourceRelation  TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmBackupItem        TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmCostPeriodSummary TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmCostPeriodVm      TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmCostAllocation    TO [<login do coletor>];
-GRANT INSERT, DELETE ON cost.VmCostUnallocated   TO [<login do coletor>];
-```
-
-O coletor também precisa ler (`SELECT`) as tabelas novas, e a API precisa ler a view e as tabelas de resultado. Se os
-dois logins são `db_owner`, `db_datareader` ou têm `SELECT ON SCHEMA::cost`, nada a fazer. Confira:
-
-```sql
-SELECT dp.name, r.name AS role_name
-FROM sys.database_principals dp
-LEFT JOIN sys.database_role_members rm ON rm.member_principal_id = dp.principal_id
-LEFT JOIN sys.database_principals r ON r.principal_id = rm.role_principal_id
-WHERE dp.name IN ('<login do coletor>', '<login da API>');
-SELECT grantee_principal_id, permission_name, class_desc FROM sys.database_permissions
-WHERE grantee_principal_id IN (DATABASE_PRINCIPAL_ID('<login do coletor>'), DATABASE_PRINCIPAL_ID('<login da API>'))
-  AND class_desc = 'SCHEMA';
-```
-
-### Passo 3. Coletor: mudar para `C:\Services\FinOpsCollector` (uma vez)
-
-Nas próximas releases, o coletor é atualizado com `deploy-collector.ps1` (seção 3). Nesta, a pasta e a task mudam.
-
-**3a. Parar a task antiga** (no servidor, PowerShell elevado):
+**B1. Cópias para o rollback** (no servidor, PowerShell elevado). Esta pasta tem os segredos atuais: só administradores
+a leem, e ela é apagada na fase C.
 
 ```powershell
-$old = 'AzurreFinOps Collect'
-(Get-ScheduledTask -TaskName $old).Principal | Format-List UserId, LogonType     # anote a conta: a task nova usa a mesma
-Disable-ScheduledTask -TaskName $old | Out-Null
+$rb = 'C:\Deploy\FinOps-rollback'
+New-Item -ItemType Directory -Force $rb | Out-Null
+icacls $rb /inheritance:r /grant:r 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
+Copy-Item C:\inetpub\FinOps\web.config "$rb\web.config"
+Copy-Item C:\FinOps\AzureFinOps.Collect-Modulo1\.env "$rb\collector.env"
+Get-ChildItem C:\inetpub\FinOps -Filter appsettings*.json | Copy-Item -Destination $rb
+```
+
+E o backup do banco, da máquina de build:
+
+```powershell
+sqlcmd -S pir-sql-db01.swmintl.com -E -b -Q "BACKUP DATABASE FinOps TO DISK = N'D:\Backups\FinOps-antes-v2-$(Get-Date -Format 'yyyyMMdd-HHmm').bak' WITH COPY_ONLY, COMPRESSION, CHECKSUM"
+```
+- [ ] B1 ok
+
+**B2. Parar o coletor antigo** (no servidor). Ele não pode rodar depois da migration, porque recarregaria os meses sem
+as colunas novas.
+
+```powershell
+Disable-ScheduledTask -TaskName 'AzurreFinOps Collect' | Out-Null
 while (Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object CommandLine -like '*AzureFinOps.Collect-Modulo1*') {
   'Coleta em andamento; aguardando...'; Start-Sleep 30 }
 ```
+- [ ] Task antiga `Disabled` e nenhum python rodando
 
-**3b. Copiar o pacote e o `.env`** (da máquina de build):
+**B3. Banco:** migration `AddVmCostAllocation`, pela [seção 2](#2-banco-migrations-do-ef-core). O backup do passo 1
+dela já foi feito em B1.
+- [ ] `__EFMigrationsHistory` termina em `20261221112239_AddVmCostAllocation`
 
-```powershell
-robocopy C:\Deploy\FinOps\Collector \\pir-app-iis01\c$\Services\FinOpsCollector /MIR /XF .env /XD .venv logs
-Copy-Item deploy\scripts\install-collector-task.ps1 \\pir-app-iis01\c$\Services\
-Copy-Item \\pir-app-iis01\c$\FinOps\AzureFinOps.Collect-Modulo1\.env \\pir-app-iis01\c$\Services\FinOpsCollector\.env
-```
-
-A `.venv` antiga **não** é copiada (ela guarda caminhos absolutos da pasta antiga); o script cria outra.
-
-**3c. Permissões, ambiente Python e task nova** (no servidor, PowerShell elevado). A task nova reaproveita os horários
-da antiga; informe a mesma conta anotada em 3a:
-
-```powershell
-icacls C:\Services\FinOpsCollector /inheritance:r /grant:r 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\SYSTEM:(OI)(CI)F' '<conta da task>:(OI)(CI)M'
-C:\Services\install-collector-task.ps1 -CopyTriggersFrom 'AzurreFinOps Collect'
-```
-
-**3d. Testar a task nova:**
-
-```powershell
-Start-ScheduledTask -TaskName 'AzureFinOps-Collect'
-Get-ChildItem C:\Services\FinOpsCollector\logs | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Wait
-```
-
-Resultado esperado **nesta primeira execução**:
-- A coleta FOCUS, o inventário, o retail pricing e os commitments terminam sem erro.
-- Aparece `Snapshot de VM ...: vms=N` (N próximo de 74).
-- Aparece `vmCostError=1`, com ago–nov/2026 `Inconsistent` e a mensagem "blob(s) da CostFact carregados sem
-  ConsumedQuantity/SkuMeter". **É o esperado**: esses meses foram carregados antes das colunas novas e são corrigidos
-  pela recarga do passo 5. Por isso a task termina com código 2 nesta execução. As execuções seguintes não repetem o
-  erro (o mês só é recalculado quando há carga nova).
-
-**3e. Remover a task antiga** (só depois de 3d dar certo):
-
-```powershell
-Unregister-ScheduledTask -TaskName 'AzurreFinOps Collect' -Confirm:$false
-```
-
-Mantenha `C:\FinOps\AzureFinOps.Collect-Modulo1` por alguns dias para consulta dos logs antigos. Depois **apague a
-pasta**: ela tem uma cópia do `.env`, com segredos.
-
-### Passo 4. API + frontend
-
-Seção 4 (`.\deploy\scripts\deploy-api.ps1`). Depois, abra o site com Ctrl+F5: o menu tem **VM Cost**. Até a recarga,
-a tela mostra "Nenhum mês consolidado disponível ainda.".
-
-### Passo 5. Recarga de ago–nov/2026 (fora do horário de uso)
-
-Siga [PRODUCAO_COLETA.md, seção 10.3](../Data/AzureFinOps.Collect-Modulo1/PRODUCAO_COLETA.md), **um mês por vez**
-(202608, 202609, 202610, 202611). Ela guarda os totais da `CostFact`, apaga as linhas dos blobs do mês, recarrega e
-confere que os totais ficaram **idênticos** (é o que garante que os dashboards existentes não mudaram). Para executar a
-coleta nessa seção, no servidor:
-
-```powershell
-Start-ScheduledTask -TaskName 'AzureFinOps-Collect'      # ou: cd C:\Services\FinOpsCollector; .\run_collect.ps1
-```
-
-### Passo 6. Conferência final
+**B4. Preparar a recarga de ago–nov/2026** (no SQL, como DBA). As linhas desses meses foram carregadas sem
+`ConsumedQuantity` e `SkuMeter`, que o Custo por VM precisa, e o MERGE não atualiza linhas existentes. Por isso, as
+linhas dos blobs desses meses são apagadas e os blobs são liberados. A primeira coleta nova (B5) regrava tudo, e o B6
+confere que os totais ficaram idênticos.
 
 ```sql
+USE FinOps;
+-- 1. Totais de antes (tabela temporária de trabalho; apagada no passo C5)
+SELECT BillingPeriod, SubscriptionName, COUNT(*) AS Linhas,
+       SUM(BilledCost) AS Billed, SUM(EffectiveCost) AS Effective
+INTO dbo.Recarga_v2_Antes
+FROM cost.CostFact
+WHERE BillingPeriod IN ('202608', '202609', '202610', '202611')
+GROUP BY BillingPeriod, SubscriptionName;
+
+-- 2. Apagar as linhas e liberar os blobs (uma transação)
+BEGIN TRAN;
+SELECT DISTINCT SourceBlobPath INTO #blobs
+FROM cost.CostFact WHERE BillingPeriod IN ('202608', '202609', '202610', '202611');
+
+DELETE cf FROM cost.CostFact cf INNER JOIN #blobs b ON b.SourceBlobPath = cf.SourceBlobPath;
+
+UPDATE il SET Status = 'ERROR', ErrorMessage = 'Recarga versao 2 (Custo por VM)', FinishedAtUtc = SYSUTCDATETIME()
+FROM cost.IngestionLog il INNER JOIN #blobs b ON b.SourceBlobPath = il.BlobPath;
+COMMIT;
+```
+
+A partir daqui, os dashboards de ago–nov ficam vazios até o fim do B5.
+- [ ] B4 ok
+
+**B5. Coletor novo** (seções 8.1 a 8.5 do DEPLOY):
+
+1. Da máquina de build, copie os arquivos ([DEPLOY.md §8.1](DEPLOY.md#81-copiar-os-arquivos-da-máquina-de-build)).
+2. No servidor, crie o `.env` a partir do `env.example` ([§8.2](DEPLOY.md#82-criar-o-env-no-servidor)). Copie do
+   `.env` antigo **só** os valores não secretos (`AZURE_STORAGE_ACCOUNT_URL`, `AZURE_EXPORT_CONTAINER`,
+   `AZURE_EXPORT_DIRECTORY`, `AZURE_RESOURCE_GRAPH_*` e, se mudaram, `RETAIL_*`/`COMMITMENTS_*`). **Não** copie
+   `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` nem a `SQL_CONNECTION_STRING`.
+
+   ```powershell
+   Copy-Item C:\Services\FinOpsCollector\env.example C:\Services\FinOpsCollector\.env
+   notepad C:\Services\FinOpsCollector\.env
+   notepad C:\Deploy\FinOps-rollback\collector.env      # só para consultar os valores não secretos
+   ```
+
+3. Instale a task com os horários da antiga:
+
+   ```powershell
+   C:\Services\install-collector-task.ps1 -CopyTriggersFrom 'AzurreFinOps Collect'
+   ```
+
+4. Rode e acompanhe ([§8.5](DEPLOY.md#85-primeira-execução)). Esta execução recarrega os 4 meses e calcula o Custo por
+   VM, por isso demora mais que as diárias:
+
+   ```powershell
+   Start-ScheduledTask -TaskName 'AzureFinOps-Collect'
+   Get-ChildItem C:\Services\FinOpsCollector\logs | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Wait
+   ```
+
+   O log precisa ter:
+   - `Ambiente: Production`;
+   - `Identidade Azure lida do Key Vault ...: clientId=<id>`;
+   - `Snapshot de VM ...: vms=N`;
+   - `Custo por VM 2026xx publicado` para cada mês;
+   - `Coleta finalizada com sucesso (sem erros).`
+
+   Se a task bater o limite de 2 h, rode de novo: ela continua dos blobs que faltam.
+- [ ] Log sem erros e `LastTaskResult` = 0
+
+**B6. Conferir que os números não mudaram** (no SQL). O resultado tem que ser **vazio**:
+
+```sql
+SELECT a.BillingPeriod, a.SubscriptionName, a.Linhas, d.Linhas, a.Billed, d.Billed, a.Effective, d.Effective
+FROM dbo.Recarga_v2_Antes a
+FULL JOIN (
+    SELECT BillingPeriod, SubscriptionName, COUNT(*) AS Linhas, SUM(BilledCost) AS Billed, SUM(EffectiveCost) AS Effective
+    FROM cost.CostFact WHERE BillingPeriod IN ('202608', '202609', '202610', '202611')
+    GROUP BY BillingPeriod, SubscriptionName
+) d ON d.BillingPeriod = a.BillingPeriod AND d.SubscriptionName = a.SubscriptionName
+WHERE a.Linhas IS NULL OR d.Linhas IS NULL OR a.Linhas <> d.Linhas OR a.Billed <> d.Billed OR a.Effective <> d.Effective;
+
 SELECT BillingPeriod, Status, TotalBilled, Allocated, Unallocated, Difference, InventoryCoverage, StatusMessage
 FROM cost.VmCostPeriodSummary ORDER BY BillingPeriod;
 ```
 
-- [ ] 202608 a 202611 com `Status = Published`, `Difference` entre -0,01 e 0,01 e `InventoryCoverage = LaterSnapshot`.
-- [ ] A tela VM Cost mostra os 4 meses, com o aviso "Inventário de referência: snapshot de ... (posterior ao mês)".
-- [ ] Main, Category, AHB e Reservations mostram os mesmos números de antes (a conferência do passo 5 já garante).
-- [ ] Opcional: comparar 2026-11 com o Excel do VMInventory (`Cost_per_VM_2026-11.xlsx`). Divergências esperadas estão
-      em [Metodologia_Custo_por_VM.md](../Docs/Metodologia_Custo_por_VM.md).
-- [ ] Dezembro/2026 aparece sozinho a partir de 06/01/2027.
-- [ ] Seção 7.
+Esperado:
+- a primeira consulta vazia;
+- 202608 a 202611 com `Status = Published`, `Difference` entre -0,01 e 0,01 e `InventoryCoverage = LaterSnapshot`.
+
+**Se a primeira consulta não vier vazia, pare** e não siga para o B7: veja o rollback (B10).
+- [ ] B6 ok
+
+**B7. API + frontend**, com o site parado (no servidor, PowerShell elevado). O site fica fora do ar por alguns minutos.
+
+```powershell
+Import-Module WebAdministration
+$site = 'FinOps'; $pool = (Get-Website $site).applicationPool
+Stop-Website $site
+
+# 1. App pool como gMSA (DEPLOY 6.1)
+Set-ItemProperty "IIS:\AppPools\$pool" -Name processModel -Value @{ identityType = 'SpecificUser'; userName = 'SWMINTL\_svc_finops$'; password = '' }
+
+# 2. Permissões da pasta e grupo do Azure Arc (DEPLOY 6.3)
+icacls C:\inetpub\FinOps /inheritance:r /grant:r 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\SYSTEM:(OI)(CI)F' 'SWMINTL\_svc_finops$:(OI)(CI)RX'
+if (-not (Get-LocalGroupMember -Group 'Hybrid agent extension applications' | Where-Object Name -ieq 'SWMINTL\_svc_finops$')) {
+  Add-LocalGroupMember -Group 'Hybrid agent extension applications' -Member 'SWMINTL\_svc_finops$' }
+
+# 3. Autenticação com a identidade do pool (DEPLOY 6.5)
+$p = @{ PSPath = 'MACHINE/WEBROOT/APPHOST'; Location = $site }
+$f = 'system.webServer/security/authentication/windowsAuthentication'
+Set-WebConfigurationProperty @p -Filter $f -Name useKernelMode -Value $true
+Set-WebConfigurationProperty @p -Filter $f -Name useAppPoolCredentials -Value $true
+
+# 4. Binding https 443 com SNI (DEPLOY 6.4.3)
+$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.DnsNameList.Unicode -contains 'finops.swmintl.com' } | Sort-Object NotAfter -Descending | Select-Object -First 1
+New-WebBinding -Name $site -Protocol https -Port 443 -HostHeader finops.swmintl.com -SslFlag 1
+(Get-WebBinding -Name $site -Protocol https).AddSslCertificate($cert.Thumbprint, 'My')
+
+# 5. Remover appsettings*.json antigos, se houver (a cópia está em C:\Deploy\FinOps-rollback)
+Get-ChildItem C:\inetpub\FinOps -Filter appsettings*.json | Remove-Item
+```
+
+Depois:
+
+1. **SPN na gMSA** (administrador do domínio, [DEPLOY 6.6](DEPLOY.md#66-kerberos-spn-na-gmsa)):
+   `setspn -S HTTP/finops.swmintl.com 'SWMINTL\_svc_finops$'`.
+2. **`web.config` novo**, da máquina de build. Troque o `REPLACE_WITH_SUBSCRIPTION_ID` pelo valor de
+   `AZURE_COSTMANAGEMENT_SCOPE` do `web.config` antigo ([DEPLOY 7](DEPLOY.md#7-configuração-da-api-webconfig-do-servidor)):
+
+   ```powershell
+   Copy-Item deploy\iis\web.config.template \\pir-app-iis01\c$\inetpub\FinOps\web.config -Force
+   notepad \\pir-app-iis01\c$\inetpub\FinOps\web.config
+   ```
+
+3. **Código novo** ([seção 4](#4-api--frontend-completo)). O script guarda a versão anterior em
+   `C:\inetpub\FinOps.old`, copia o pacote e inicia o pool e o site:
+
+   ```powershell
+   .\deploy\scripts\deploy-api.ps1
+   ```
+- [ ] Site `Started`, com bindings http 80 e https 443
+
+**B8. Validação**, de uma estação do domínio: [DEPLOY.md §9](DEPLOY.md#9-validação) inteiro. Rode `klist purge` antes. Em
+especial:
+- [ ] `https://finops.swmintl.com/healthz` retorna 200 com `--negotiate`
+- [ ] `http://` redireciona para `https://`
+- [ ] Ticket Kerberos `HTTP/finops.swmintl.com` no `klist`
+- [ ] Main com forecast; Category, AHB e Reservations com os mesmos números de antes
+- [ ] VM Cost com 202608 a 202611 e o aviso "Inventário de referência: snapshot de ... (posterior ao mês)"
+- [ ] `sys.dm_exec_sessions` com sessões da gMSA (API e coletor)
+- [ ] Varredura de segredos (9.6) sem resultado
+
+**B9. Comunicar** a URL nova `https://finops.swmintl.com` e, se a GPO do certificado ainda não estiver aplicada, que o
+aviso de certificado é esperado. Anote o commit implantado.
+- [ ] B9 ok
+
+**B10. Rollback** (só se B5–B8 falharem). O banco fica como está: a migration é aditiva, e a versão antiga ignora as
+colunas e tabelas novas.
+
+```powershell
+# API (no servidor)
+Import-Module WebAdministration
+$site = 'FinOps'; $pool = (Get-Website $site).applicationPool
+Stop-Website $site
+robocopy C:\inetpub\FinOps.old C:\inetpub\FinOps /MIR /XD logs | Out-Null                 # código anterior
+Copy-Item C:\Deploy\FinOps-rollback\web.config C:\inetpub\FinOps\web.config -Force           # config anterior
+Get-ChildItem C:\Deploy\FinOps-rollback -Filter appsettings*.json | Copy-Item -Destination C:\inetpub\FinOps
+Set-ItemProperty "IIS:\AppPools\$pool" -Name processModel -Value @{ identityType = 'ApplicationPoolIdentity' }
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $site -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name useAppPoolCredentials -Value $false
+icacls C:\inetpub\FinOps /grant "IIS AppPool\${pool}:(OI)(CI)RX" | Out-Null
+Remove-WebBinding -Name $site -Protocol https -Port 443 -HostHeader finops.swmintl.com
+Restart-WebAppPool $pool; Start-Website $site
+#   e, como administrador do domínio: setspn -D HTTP/finops.swmintl.com 'SWMINTL\_svc_finops$'
+
+# Coletor (no servidor)
+Disable-ScheduledTask -TaskName 'AzureFinOps-Collect' | Out-Null
+Enable-ScheduledTask  -TaskName 'AzurreFinOps Collect' | Out-Null
+Start-ScheduledTask   -TaskName 'AzurreFinOps Collect'
+```
+
+Se o rollback acontecer depois do B4, a task antiga recarrega os blobs liberados, porque eles estão com `Status = ERROR`.
+Os dashboards de ago–nov voltam ao estado anterior. Confira com a consulta do B6.
+
+### Fase C: limpeza (depois de uma semana estável)
+
+**C1. Coletor antigo:** `Unregister-ScheduledTask -TaskName 'AzurreFinOps Collect' -Confirm:$false` e apagar
+`C:\FinOps\AzureFinOps.Collect-Modulo1`. O `.env` dela tem segredos.
+
+**C2. Cópias com segredos:**
+- apagar `C:\Deploy\FinOps-rollback`;
+- apagar a pasta `.old` anterior a esta release (`C:\inetpub\FinOps.old`), que tem o código antigo;
+- apagar cópias locais de `publish-site\` e de `.env` antigos nas máquinas de build.
+
+**C3. Logins SQL antigos** (DBA). Confira antes que ninguém mais os usa:
+
+```sql
+SELECT login_name, program_name, COUNT(*) FROM sys.dm_exec_sessions GROUP BY login_name, program_name;
+-- Depois, para cada login antigo (os do .env e do web.config antigos):
+-- USE FinOps; DROP USER [<login>];  USE master; DROP LOGIN [<login>];
+```
+
+**C4. Client secret novo.** Siga [DEPLOY.md §3.4, "Trocar"](DEPLOY.md#34-trocar-ou-bloquear): crie o secret, grave no
+vault, recicle o app pool, confira o forecast e a próxima coleta. Depois **apague o secret antigo** no app
+registration: ele esteve em arquivos.
+
+**C5. Tabela de trabalho da recarga:** `DROP TABLE FinOps.dbo.Recarga_v2_Antes;`
+
+- [ ] C1 a C5 concluídos
 
 ---
 
@@ -170,18 +349,19 @@ git pull
 git --no-pager log --oneline <commit-implantado>..HEAD --stat -- Backend Frontend Data deploy
 ```
 
-`<commit-implantado>` é o que você anotou na última atualização (seção 7). Também está em `version.txt` no servidor
-(`\\pir-app-iis01\c$\inetpub\FinOps\version.txt` e `\\pir-app-iis01\c$\Services\FinOpsCollector\version.txt`).
+`<commit-implantado>` é o que você anotou na última atualização (seção 7). Também está em `version.txt` no servidor:
+`\\pir-app-iis01\c$\inetpub\FinOps\version.txt` e `\\pir-app-iis01\c$\Services\FinOpsCollector\version.txt`.
 
 | O que mudou | Atualizar | Seção |
 |---|---|---|
 | `Data\AzureFinOps.Data-Modulo0\Migrations` (migration nova) | Banco | 2 |
 | `Data\AzureFinOps.Collect-Modulo1\*.py`, `run_collect.ps1`, `requirements.txt` | Coletor | 3 |
-| `Data\AzureFinOps.Collect-Modulo1\env.example` | Compare com o `.env` do servidor (3.3) | 3 |
+| `Data\AzureFinOps.Collect-Modulo1\env.example` | Compare com o `.env` do servidor | 3.3 |
+| `deploy\scripts\install-collector-task.ps1` | Rode de novo no servidor | 3.4 |
 | `Backend\...` | API + frontend | 4 |
 | `Data\AzureFinOps.Data-Modulo0\Entities` ou `Configurations` (sem migration) | API + frontend (a API usa o projeto Data) | 4 |
 | Só `Frontend\...` | Só frontend | 5 |
-| `deploy\iis\web.config.template` | Compare com o `web.config` do servidor (4.2) | 4 |
+| `deploy\iis\web.config.template` | Compare com o `web.config` do servidor | 4.2 |
 
 Quando mais de uma se aplica, sempre nesta ordem: **banco → coletor → API/frontend**.
 
@@ -193,9 +373,9 @@ O site fica fora do ar por cerca de um minuto numa atualização completa da API
 
 ## 2. Banco (migrations do EF Core)
 
-Faça **antes** de publicar a aplicação nova. Da máquina de build. Requer o EF tool uma vez
-(`dotnet tool install --global dotnet-ef --version 8.*`), e a **sua** conta Windows precisa de **db_owner** ou
-**db_ddladmin** no `FinOps`: os logins da aplicação só leem e escrevem, de propósito.
+Faça **antes** de publicar a aplicação nova, da máquina de build. Requisitos:
+- o EF tool, instalado uma vez: `dotnet tool install --global dotnet-ef --version 8.*`;
+- **sua** conta Windows com **db_owner** ou **db_ddladmin** no `FinOps`. A gMSA só lê e escreve, de propósito.
 
 ```powershell
 cd Data\AzureFinOps.Data-Modulo0
@@ -204,7 +384,7 @@ $env:AZUREFINOPS_CONNSTRING = 'Server=pir-sql-db01.swmintl.com;Database=FinOps;I
 # 1. Backup (a pasta precisa existir NO SQL Server; COPY_ONLY não interfere na cadeia de backup normal)
 sqlcmd -S pir-sql-db01.swmintl.com -E -b -Q "BACKUP DATABASE FinOps TO DISK = N'D:\Backups\FinOps-antes-update-$(Get-Date -Format 'yyyyMMdd-HHmm').bak' WITH COPY_ONLY, COMPRESSION, CHECKSUM"
 
-# 2. O que está pendente? As marcadas (Pending) serão aplicadas; nenhuma marcada = nada a fazer, pule para a seção 3
+# 2. O que está pendente? As marcadas (Pending) serão aplicadas; nenhuma marcada = nada a fazer
 dotnet ef migrations list
 
 # 3. Conferir o que as pendentes fazem (nada impresso = só acrescentam)
@@ -214,28 +394,32 @@ Select-String Migrations\<migration-pendente>.cs -Pattern 'DropColumn|DropTable|
 dotnet ef database update
 ```
 
-No passo 3, olhe só as linhas do método `Up()`: o `Down()` sempre tem `DropTable`/`DropColumn` para desfazer. Se o
+No passo 3, olhe só as linhas do método `Up()`: o `Down()` sempre tem `DropTable` e `DropColumn` para desfazer. Se o
 `Up()` altera ou remove estrutura, faça o update logo antes do deploy das versões novas e não planeje rollback do banco.
 
-Confira:
+Para conferir:
 
 ```sql
 SELECT TOP 3 MigrationId, ProductVersion FROM FinOps.cost.__EFMigrationsHistory ORDER BY MigrationId DESC;
 ```
 
 *Para um DBA, ou para revisar o SQL antes:* gere o script só das pendentes e aplique com `sqlcmd`:
-`dotnet ef migrations script <última migration aplicada> --idempotent -o C:\Deploy\FinOps\update.sql` (a última aplicada
-é a primeira linha da consulta acima) e `sqlcmd -S pir-sql-db01.swmintl.com -E -d FinOps -b -f 65001 -i C:\Deploy\FinOps\update.sql`.
+1. `dotnet ef migrations script <última migration aplicada> --idempotent -o C:\Deploy\FinOps\update.sql` (a última
+   aplicada é a primeira linha da consulta acima).
+2. `sqlcmd -S pir-sql-db01.swmintl.com -E -d FinOps -b -f 65001 -i C:\Deploy\FinOps\update.sql`.
+
+Tabela, view ou procedure nova que a gMSA precise escrever pede um GRANT novo
+([DEPLOY.md §2.2](DEPLOY.md#22-acesso-da-gmsa)): a release diz quais.
 
 > **Problema conhecido:** `20260902000000_RefreshResourceCategoryReservationAndVmRules.cs` não tem o atributo
 > `[Migration]`, então o EF não a lista nem a aplica. Ela só recriava a view `cost.vw_ResourceCategoryCost`. Não
-> afeta esta atualização; corrigir numa release própria, conferindo antes a definição da view em produção.
+> afeta as atualizações; corrigir numa release própria, conferindo antes a definição da view em produção.
 
 ---
 
 ## 3. Coletor
 
-O `.env` (configuração e segredos), a `.venv` e os `logs` ficam **no servidor** e não são tocados pela cópia.
+O `.env` (configuração, sem segredos), a `.venv` e os `logs` ficam **no servidor** e não são tocados pela cópia.
 
 ### 3.1 Atualizar
 
@@ -244,9 +428,13 @@ O `.env` (configuração e segredos), a `.venv` e os `logs` ficam **no servidor*
 .\deploy\scripts\deploy-collector.ps1
 ```
 
-O script desabilita a task `AzureFinOps-Collect`, espera a coleta em andamento terminar, guarda a versão atual em
-`C:\Services\FinOpsCollector.old`, copia o pacote (`/MIR`, preservando `.env`, `.venv` e `logs`), roda
-`pip install -r requirements.txt` e habilita a task. Se algo falhar, a task fica **desabilitada** e o script avisa.
+O script:
+1. desabilita a task `AzureFinOps-Collect` e espera a coleta em andamento terminar;
+2. guarda a versão atual em `C:\Services\FinOpsCollector.old`;
+3. copia o pacote (`/MIR`, preservando `.env`, `.venv` e `logs`);
+4. roda `pip install -r requirements.txt` e habilita a task.
+
+Se algo falhar, a task fica **desabilitada** e o script avisa.
 
 <details><summary>Sem o script (comandos manuais)</summary>
 
@@ -273,6 +461,9 @@ Get-ChildItem \\pir-app-iis01\c$\Services\FinOpsCollector\logs | Sort-Object Las
 #   espere: "Coleta finalizada com sucesso (sem erros)."
 ```
 
+Rode manualmente **pela task**, que usa a gMSA. Rodar `run_collect.ps1` com a sua conta usa as suas permissões no SQL,
+não as da gMSA.
+
 ### 3.3 Quando o `env.example` mudou
 
 Variáveis novas têm padrão no código, mas confira se a release pede um valor diferente:
@@ -282,7 +473,15 @@ Compare-Object (Get-Content Data\AzureFinOps.Collect-Modulo1\env.example | Where
                (Get-Content \\pir-app-iis01\c$\Services\FinOpsCollector\.env | Where-Object { $_ -match '^\w+=' } | ForEach-Object { ($_ -split '=')[0] })
 ```
 
-`<=` = variável que existe no exemplo e não no `.env` do servidor.
+`<=` indica uma variável que existe no exemplo e não no `.env` do servidor.
+
+### 3.4 Quando o `install-collector-task.ps1` mudou
+
+```powershell
+Copy-Item deploy\scripts\install-collector-task.ps1 \\pir-app-iis01\c$\Services\ -Force
+# no servidor, elevado: mantém os horários atuais
+C:\Services\install-collector-task.ps1 -CopyTriggersFrom 'AzureFinOps-Collect'
+```
 
 ---
 
@@ -297,9 +496,12 @@ O Angular vai no `wwwroot` da API, então o pacote da API já contém o frontend
 .\deploy\scripts\deploy-api.ps1
 ```
 
-O script confere que o site `FinOps` aponta para `C:\inetpub\FinOps`, para **só** esse site e o app pool dele (nada de
-`iisreset`: o servidor tem outros sites), guarda a versão atual em `C:\inetpub\FinOps.old`, copia o pacote com
-`/MIR /XF web.config appsettings*.json /XD logs` e inicia o pool e o site, mesmo se a cópia falhar.
+O script:
+1. confere que o site `FinOps` aponta para `C:\inetpub\FinOps`;
+2. para **só** esse site e o app pool dele (nada de `iisreset`: o servidor tem outros sites);
+3. guarda a versão atual em `C:\inetpub\FinOps.old`;
+4. copia o pacote com `/MIR /XF web.config appsettings*.json /XD logs`;
+5. inicia o pool e o site, mesmo se a cópia falhar.
 
 <details><summary>Sem o script (comandos manuais)</summary>
 
@@ -323,7 +525,7 @@ Invoke-Command -ComputerName pir-app-iis01 -ScriptBlock {
 
 ### 4.2 Quando o `web.config.template` mudou
 
-O `web.config` do servidor não é substituído. Compare e aplique a mudança à mão (o pool reinicia ao salvar):
+O `web.config` do servidor não é substituído. Compare e aplique a mudança à mão; o pool reinicia ao salvar:
 
 ```powershell
 Compare-Object (Get-Content deploy\iis\web.config.template) (Get-Content \\pir-app-iis01\c$\inetpub\FinOps\web.config)
@@ -331,13 +533,16 @@ Compare-Object (Get-Content deploy\iis\web.config.template) (Get-Content \\pir-a
 
 ### 4.3 Conferir
 
+De uma estação do domínio:
+
 ```powershell
-curl.exe -s -o NUL -w "%{http_code}`n" --negotiate -u : http://finops.swmintl.com/healthz          # 200
-curl.exe -s --negotiate -u : http://finops.swmintl.com/api/v1/vm-costs/periods                        # JSON
-Get-Content \\pir-app-iis01\c$\inetpub\FinOps\version.txt                                             # commit implantado
+curl.exe -k -s -o NUL -w "%{http_code}`n" --negotiate -u : https://finops.swmintl.com/healthz          # 200
+curl.exe -k -s --negotiate -u : https://finops.swmintl.com/api/v1/vm-costs/periods                        # JSON
+Get-Content \\pir-app-iis01\c$\inetpub\FinOps\version.txt                                                 # commit implantado
 ```
 
-Abra o site com **Ctrl+F5** (o navegador pode manter o JavaScript anterior).
+Abra o site com **Ctrl+F5**, porque o navegador pode manter o JavaScript anterior. Se o site der 500.30, veja
+[DEPLOY.md §12](DEPLOY.md#12-solução-de-problemas): em produção, a API recusa configuração insegura.
 
 ---
 
@@ -359,23 +564,21 @@ Peça aos usuários um **Ctrl+F5**. Se a tela antiga continuar aparecendo:
 
 | Parte | Ação |
 |---|---|
-| **Coletor** | No servidor: `Disable-ScheduledTask AzureFinOps-Collect`, `robocopy C:\Services\FinOpsCollector.old C:\Services\FinOpsCollector /MIR /XF .env /XD .venv logs`, `.venv\Scripts\python.exe -m pip install -r requirements.txt`, `Enable-ScheduledTask AzureFinOps-Collect` |
-| **API + frontend** | Pare o site e o pool como em 4.1, `robocopy C:\inetpub\FinOps.old C:\inetpub\FinOps /MIR /XF web.config appsettings*.json /XD logs`, inicie os dois |
+| **Coletor** | No servidor: 1. `Disable-ScheduledTask AzureFinOps-Collect`. 2. `robocopy C:\Services\FinOpsCollector.old C:\Services\FinOpsCollector /MIR /XF .env /XD .venv logs`. 3. `.venv\Scripts\python.exe -m pip install -r requirements.txt`. 4. `Enable-ScheduledTask AzureFinOps-Collect` |
+| **API + frontend** | Pare o site e o pool como em 4.1, rode `robocopy C:\inetpub\FinOps.old C:\inetpub\FinOps /MIR /XF web.config appsettings*.json /XD logs` e inicie os dois |
 | **Só frontend** | `git checkout <commit-anterior>`, `build-release.ps1 -SkipTests`, `deploy-api.ps1 -FrontendOnly` |
-| **Banco** | Normalmente **não** volte uma migration só aditiva: a aplicação anterior funciona no schema novo. Se a migration alterou ou removeu estrutura (conferência da seção 2), restaure o backup da seção 2 junto com as pastas `.old`. O restore perde o que foi coletado depois do backup; a coleta seguinte recarrega o mês corrente dos exports, mas os **snapshots de inventário de VM** desse intervalo se perdem |
+| **Banco** | Normalmente **não** volte uma migration só aditiva: a aplicação anterior funciona no schema novo. Se a migration alterou ou removeu estrutura (conferência da seção 2), restaure o backup da seção 2 junto com as pastas `.old`. O restore perde o que foi coletado depois do backup. A coleta seguinte recarrega o mês corrente dos exports, mas os **snapshots de inventário de VM** desse intervalo se perdem |
 
-**Rollback desta release (seção 0):** reabilite a task antiga (`Enable-ScheduledTask 'AzurreFinOps Collect'`, se ainda
-não foi removida, e desabilite `AzureFinOps-Collect`), e faça o rollback da API. O banco pode ficar como está: o coletor
-e a API antigos ignoram as colunas e tabelas novas.
+O rollback da versão 2 inteira (segurança incluída) está no passo B10 da seção 0.
 
 ---
 
 ## 7. Depois de toda atualização
 
-- [ ] `Get-ScheduledTask AzureFinOps-Collect` está *Ready* e a última execução terminou com `LastTaskResult` 0.
-- [ ] `http://finops.swmintl.com/` abre e os dashboards mostram dados atuais.
-- [ ] Anote o commit implantado (`git rev-parse --short HEAD`), a data e a última migration: é o `<commit-implantado>`
-      da seção 1.1 na próxima vez.
+- [ ] `Get-ScheduledTask AzureFinOps-Collect` está *Ready*, e a última execução terminou com `LastTaskResult` 0.
+- [ ] `https://finops.swmintl.com/` abre e os dashboards mostram dados atuais.
+- [ ] Anote o commit implantado (`git rev-parse --short HEAD`), a data e a última migration. Esse é o
+      `<commit-implantado>` da seção 1.1 na próxima vez.
 - [ ] Apague as pastas `.old` depois de alguns dias sem problemas.
 
 ## 8. Publicando uma migration nova (para desenvolvedores)
@@ -384,6 +587,6 @@ e a API antigos ignoram as colunas e tabelas novas.
   esperado. Views e procedures entram com `migrationBuilder.Sql(SqlResource.Read(...))`, no padrão das existentes.
 - Prefira migrations **só aditivas** (colunas anuláveis, tabelas novas): elas permitem atualizar o banco antes da
   aplicação e dispensam rollback do banco.
-- Se a migration reaplica um `.sql` que mudou, guarde a versão anterior em `Sql\...\History\` para o `Down()` (exemplo:
-  `AddVmCostAllocation`).
-- Descreva na seção 0 deste guia o que a release muda, a ordem e o que conferir.
+- Se a migration reaplica um `.sql` que mudou, guarde a versão anterior em `Sql\...\History\` para o `Down()`. Exemplo:
+  `AddVmCostAllocation`.
+- Tabela nova que o coletor escreve: inclua o GRANT na [DEPLOY.md §2.2](DEPLOY.md#22-acesso-da-gmsa) e na nota da release.

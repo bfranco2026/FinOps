@@ -4,6 +4,8 @@
 pandas>=2.2
 pyodbc>=5.1
 azure-identity>=1.17
+# Le a identidade do app registration no Key Vault (producao)
+azure-keyvault-secrets>=4.8
 azure-storage-blob>=12.20
 
 # Opcional: leitura de arquivos Parquet (export FOCUS em Parquet/Snappy)

@@ -75,13 +75,17 @@ Criterio de aprovacao:
 
 Objetivo: validar mensagem de erro util.
 
-1. Temporariamente invalidar `AZURE_CLIENT_SECRET` no `.env`.
-2. Executar `run_collect.ps1`.
-3. Restaurar o valor correto.
+Producao (Key Vault):
+1. Temporariamente acrescentar `AZURE_CLIENT_SECRET=x` no `.env` do servidor.
+2. Executar `Start-ScheduledTask -TaskName 'AzureFinOps-Collect'`.
+3. Remover a linha.
 
 Criterio de aprovacao:
-1. ExitCode diferente de 0.
-2. Erro apontado claramente no log.
+1. `LastTaskResult` = 4, antes de qualquer acesso ao Azure ou ao SQL.
+2. Log com `Configuracao de producao invalida: Identidade do app fora do Key Vault: remova AZURE_CLIENT_SECRET ...`.
+
+Desenvolvimento (`az login`): executar com `az logout` feito.
+Criterio: ExitCode diferente de 0 e erro de credencial claro no log.
 
 ## 6. Teste 5 - Falha de conexao SQL
 

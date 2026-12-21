@@ -84,7 +84,7 @@ Set-Content (Join-Path $apiOut 'version.txt') $version -Encoding UTF8
 # 4. Coletor
 if (Test-Path $collectorOut) { Remove-Item $collectorOut -Recurse -Force }
 New-Item -ItemType Directory $collectorOut | Out-Null
-$collectorFiles = 'collect_azure_costs.py', 'vm_cost_allocation.py', 'run_collect.ps1', 'requirements.txt', 'env.example'
+$collectorFiles = 'collect_azure_costs.py', 'vm_cost_allocation.py', 'azure_auth.py', 'run_collect.ps1', 'requirements.txt', 'env.example'
 foreach ($f in $collectorFiles) {
     $p = Join-Path $collectorSrc $f
     if (-not (Test-Path $p)) { throw "Arquivo do coletor nao encontrado: $p" }
@@ -98,6 +98,7 @@ $checks = [ordered]@{
     'Api\wwwroot\index.html'            = Join-Path $wwwroot 'index.html'
     'Collector\collect_azure_costs.py'  = Join-Path $collectorOut 'collect_azure_costs.py'
     'Collector\vm_cost_allocation.py'   = Join-Path $collectorOut 'vm_cost_allocation.py'
+    'Collector\azure_auth.py'           = Join-Path $collectorOut 'azure_auth.py'
 }
 foreach ($k in $checks.Keys) {
     if (-not (Test-Path $checks[$k])) { throw "Pacote incompleto: falta $k" }

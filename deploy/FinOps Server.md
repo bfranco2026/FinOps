@@ -1,72 +1,50 @@
 # FinOps Server
 
-Como as peças se conectam hoje (modelo de segurança atual) e o que muda com o
-[Plano_Modernizacao_Seguranca.md](../Docs/Plano_Modernizacao_Seguranca.md).
-
-## Hoje
-
 ```
                          Usuários do domínio (navegador)
-                                     │  http://finops.swmintl.com  (Windows auth / Negotiate)
+                                     │  https://finops.swmintl.com (443, SNI; o http 80 só redireciona)
+                                     │  Windows auth (Kerberos, SPN HTTP/finops.swmintl.com na gMSA)
                                      ▼
- ┌──────────────────────────── pir-app-iis01 ─────────────────────────────┐
- │                                                                         │
- │   IIS: site FinOps  (C:\inetpub\FinOps)          Task Scheduler:         │
- │   app pool FinOps (ApplicationPoolIdentity)      AzureFinOps-Collect     │
- │   AzureFinOps.Api + wwwroot (Angular)            (diária)                │
- │        │  web.config:                                 │                  │
- │        │   - connection string (login SQL da API)     │ C:\Services\     │
- │        │   - Tenant/Client ID + Client Secret         │  FinOpsCollector │
- │        │                                              │ .env:            │
- │        │                                              │  - login SQL do  │
- │        │                                              │    coletor       │
- │        │                                              │  - Client Secret │
- └────────┼──────────────────────────────────────────────┼──────────────────┘
-          │ lê                                           │ escreve
-          ▼                                              ▼
-   ┌──────────────── pir-sql-db01.swmintl.com / FinOps (schema cost) ─────────┐
-   │ CostFact, IngestionLog, AzureInventory, AzureRetailPrice, AzureCommitment │
-   │ VmInventorySnapshot ... VmCostAllocation (Custo por VM)                   │
-   └───────────────────────────────────────────────────────────────────────────┘
-          │                                              │
-          │ forecast                                     │ exports FOCUS, inventário,
-          ▼                                              ▼ preços, reservas
-   Cost Management API                    Blob Storage (exports) · Resource Graph
-                                          · Retail Prices API · Reservations API
-          ▲                                              ▲
-          └──────────── App registration (Client Secret) ┘
+ ┌──────────────────────────── pir-app-iis01 (Azure Arc) ─────────────────────────┐
+ │                                                                                │
+ │                          gMSA  SWMINTL\_svc_finops$                            │
+ │                     ┌──────────────┴──────────────┐                            │
+ │                     ▼                             ▼                            │
+ │   IIS site FinOps (C:\inetpub\FinOps)    Task AzureFinOps-Collect (diária)      │
+ │   API .NET 8 + wwwroot (Angular)         C:\Services\FinOpsCollector (Python)   │
+ │   web.config: só valores não secretos    .env: só valores não secretos          │
+ │                     │                             │                            │
+ │                     └─────── grupo local ─────────┘                            │
+ │              "Hybrid agent extension applications" (token da managed identity) │
+ └─────────┬───────────────────────┬───────────────────────────────┬──────────────┘
+           │ Integrated Security    │ managed identity do Arc       │
+           ▼                        ▼                               │
+  SQL pir-sql-db01 / FinOps   Key Vault swm-kv-infra01              │
+  (schema cost)               (private endpoint, RBAC)              │
+                              FinOps--Azure--TenantId               │
+                              FinOps--Azure--ClientId               │
+                              FinOps--Azure--ClientSecret           │
+                                        │                           │
+                                        ▼                           ▼
+                              App registration do FinOps ──► Cost Management (forecast)
+                                                         ──► Blob Storage (exports FOCUS)
+                                                         ──► Resource Graph, Reservations
 ```
 
-| Componente | Onde | Identidade | Segredos |
+| Componente | Onde | Identidade | Configuração |
 |---|---|---|---|
-| API + frontend | IIS, site `FinOps`, `C:\inetpub\FinOps` | `IIS AppPool\FinOps` | `web.config` (só no servidor) |
-| Coletor | `C:\Services\FinOpsCollector`, task `AzureFinOps-Collect` | Conta de serviço da task | `.env` (só no servidor) |
-| Banco | `pir-sql-db01.swmintl.com`, banco `FinOps` | Logins SQL da API (leitura) e do coletor | — |
-| Azure | App registration do FinOps | Service principal | Client Secret (expira: renovar nos dois arquivos) |
+| API + frontend | IIS, site `FinOps`, `C:\inetpub\FinOps` | gMSA `SWMINTL\_svc_finops$` | `web.config` do servidor, sem segredos |
+| Coletor | `C:\Services\FinOpsCollector`, task `AzureFinOps-Collect` | A mesma gMSA | `.env` do servidor, sem segredos |
+| Banco | `pir-sql-db01.swmintl.com`, banco `FinOps` | Login Windows da gMSA | — |
+| Azure | App registration do FinOps | Service principal | Tenant, Client ID e Secret **só** no Key Vault |
+| Key Vault | `swm-kv-infra01` (o mesmo do BackupOps) | Managed identity do Arc do servidor (*Key Vault Secrets User*) | Segredos `FinOps--*` |
 
-Arquivos que **só existem no servidor** e nenhuma atualização sobrescreve: `C:\inetpub\FinOps\web.config`,
-`C:\inetpub\FinOps\appsettings*.json` (se houver), `C:\Services\FinOpsCollector\.env`, `.venv` e `logs`.
+Ficam **só no servidor** e nenhuma atualização sobrescreve:
+- `C:\inetpub\FinOps\web.config`;
+- `C:\Services\FinOpsCollector\.env`, `.venv` e `logs`.
 
-## Depois do plano de segurança
+Nenhum desses arquivos tem segredo. Em produção, a API e o coletor se recusam a rodar se encontrarem um.
 
-```
-              FinOps Server (pir-app-iis01)
-                         │
-                       gMSA  SWMINTL\_svc_finops$
-                         │
-              ┌──────────┴──────────┐
-              ▼                     ▼
-       IIS (app pool)        AzureFinOps-Collect
-              │                     │
-              ├──────────┬──────────┤
-              ▼          ▼          ▼
-         SQL Server   Azure Key Vault (swm-kv-infra01)
-      (Integrated          │
-        Security)          ▼
-                    App Registration secret
-                           │
-                           ▼
-                   Azure (Cost Mgmt, Storage, Resource Graph)
-```
-
-Sem senha SQL e sem Client Secret em arquivo; site em `https://`.
+Expirações a acompanhar:
+- o client secret: alerta `SecretNearExpiry` no vault;
+- o certificado autoassinado do site: 2 anos a partir da criação.

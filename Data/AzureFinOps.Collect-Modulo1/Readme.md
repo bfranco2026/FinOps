@@ -168,8 +168,11 @@ pip install pandas pyodbc azure-identity azure-storage-blob pyarrow python-doten
 - Preencha: `AZURE_STORAGE_ACCOUNT_URL`, `AZURE_EXPORT_CONTAINER`,
   `AZURE_EXPORT_DIRECTORY`, `AZURE_RESOURCE_GRAPH_SCOPE`,
   `AZURE_RESOURCE_GRAPH_SUBSCRIPTIONS`, `RESOURCE_GRAPH_BATCH_SIZE`,
-  `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
   `SQL_CONNECTION_STRING`.
+- **Desenvolvimento (PC):** apague `FINOPS_KEYVAULT_URI`, use `FINOPS_ENVIRONMENT=Development` e faça
+  `az login`: o coletor usa `DefaultAzureCredential`. Nunca aponte o PC para o vault de produção.
+- **Produção:** nenhum segredo no `.env`. A identidade do app vem do Key Vault (`FINOPS_KEYVAULT_URI`) e o SQL usa
+  `Trusted_Connection=yes` (gMSA). Ver `PRODUCAO_COLETA.md`, seção 1, e `deploy/DEPLOY.md`.
 
 ### 4) Executar coleta
 

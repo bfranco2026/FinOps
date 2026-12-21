@@ -1,5 +1,6 @@
 using System.Reflection;
 using AzureFinOps.Infrastructure.DependencyInjection;
+using AzureFinOps.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,15 @@ using Microsoft.AspNetCore.Server.IISIntegration;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Production guard: the Azure app identity must come from Key Vault (no AZURE_* secrets in web.config) and SQL Server
+// must use Integrated Security (app pool gMSA). Throws with the full list of problems; no-op outside Production.
+ProductionSecurityValidator.EnsureValid(
+    builder.Configuration,
+    builder.Environment.EnvironmentName,
+    Environment.GetEnvironmentVariable);
+
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -29,7 +39,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddHealthChecks();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsProduction());
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -51,15 +61,24 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
 app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+// Swagger UI and the OpenAPI document are only exposed in Development.
+if (app.Environment.IsDevelopment())
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "AzureFinOps Backend API v1");
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "AzureFinOps Backend API v1");
+    });
+}
 
 app.UseAuthentication();
 app.UseAuthorization();

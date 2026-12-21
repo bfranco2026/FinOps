@@ -5,7 +5,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Azure.Core;
-using Azure.Identity;
 using AzureFinOps.Application.Costs.Abstractions;
 using AzureFinOps.Application.Costs.Models;
 using AzureFinOps.Data;
@@ -21,16 +20,19 @@ public class CostQueryService : ICostQueryService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly string? _azureCostManagementScope;
     private readonly ILogger<CostQueryService> _logger;
+    private readonly TokenCredential _credential;
 
     public CostQueryService(
         AzureFinOpsDbContext dbContext,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        ILogger<CostQueryService> logger)
+        ILogger<CostQueryService> logger,
+        TokenCredential credential)
     {
         _dbContext = dbContext;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _credential = credential;
         _azureCostManagementScope = configuration["AzureCostManagement:Scope"]
             ?? Environment.GetEnvironmentVariable("AZURE_COSTMANAGEMENT_SCOPE");
     }
@@ -78,16 +80,15 @@ public class CostQueryService : ICostQueryService
         string tokenValue;
         try
         {
-            var credential = new DefaultAzureCredential();
-            var token = await credential.GetTokenAsync(
+            var token = await _credential.GetTokenAsync(
                 new TokenRequestContext(["https://management.azure.com/.default"]),
                 cancellationToken);
             tokenValue = token.Token;
         }
-        catch
+        catch (Exception ex)
         {
             WriteForecastTrace($"Token acquisition failed for scope={_azureCostManagementScope}");
-            _logger.LogError("Azure forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
+            _logger.LogError(ex, "Azure forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
             return Array.Empty<SubscriptionForecastCostDto>();
         }
 
@@ -288,15 +289,14 @@ public class CostQueryService : ICostQueryService
         string tokenValue;
         try
         {
-            var credential = new DefaultAzureCredential();
-            var token = await credential.GetTokenAsync(
+            var token = await _credential.GetTokenAsync(
                 new TokenRequestContext(["https://management.azure.com/.default"]),
                 cancellationToken);
             tokenValue = token.Token;
         }
-        catch
+        catch (Exception ex)
         {
-            _logger.LogError("Azure remaining-year forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
+            _logger.LogError(ex, "Azure remaining-year forecast skipped. Failed to acquire management token for scope {Scope}", _azureCostManagementScope);
             return Array.Empty<SubscriptionForecastCostDto>();
         }
 

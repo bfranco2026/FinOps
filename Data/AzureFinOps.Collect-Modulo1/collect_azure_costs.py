@@ -38,10 +38,10 @@ from typing import List, Tuple
 
 import pandas as pd
 import pyodbc
-from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient
 from dotenv import load_dotenv
 
+import azure_auth
 import vm_cost_allocation
 
 
@@ -309,16 +309,25 @@ def log_ingestion_finish(conn, ingestion_id, rows, status, error=None):
 # -----------------------------------------------------------------------------
 # Helpers de blob / manifest
 # -----------------------------------------------------------------------------
+_AZURE_CREDENTIAL = None
+
+
+def get_azure_credential():
+    """Credencial unica da execucao (Key Vault em producao; ver azure_auth.py). Criada uma vez."""
+    global _AZURE_CREDENTIAL
+    if _AZURE_CREDENTIAL is None:
+        _AZURE_CREDENTIAL = azure_auth.build_azure_credential()
+    return _AZURE_CREDENTIAL
+
+
 def get_blob_service() -> BlobServiceClient:
     if not STORAGE_ACCOUNT_URL:
         raise RuntimeError("AZURE_STORAGE_ACCOUNT_URL nao definido.")
-    cred = DefaultAzureCredential()
-    return BlobServiceClient(account_url=STORAGE_ACCOUNT_URL, credential=cred)
+    return BlobServiceClient(account_url=STORAGE_ACCOUNT_URL, credential=get_azure_credential())
 
 
 def get_azure_management_token() -> str:
-    credential = DefaultAzureCredential()
-    token = credential.get_token("https://management.azure.com/.default")
+    token = get_azure_credential().get_token("https://management.azure.com/.default")
     return token.token
 
 
@@ -1591,6 +1600,12 @@ def run_recompute_only(periods: List[str]) -> None:
 def main(argv=None):
     args = parse_args(argv)
     configure_sdk_logging()
+    try:
+        azure_auth.enforce_production_guards(os.environ, SQL_CONN_STR)
+    except azure_auth.CollectorSecurityError as ex:
+        log.error("%s", ex)
+        sys.exit(4)
+    log.info("Ambiente: %s", azure_auth.resolve_environment(os.environ))
     if args.recompute:
         run_recompute_only(args.recompute)
         return
@@ -1598,6 +1613,11 @@ def main(argv=None):
     started_at = datetime.now(timezone.utc)
     log.info("Iniciando coleta de custos Azure (FOCUS).")
 
+    try:
+        get_azure_credential()
+    except azure_auth.CollectorSecurityError as ex:
+        log.error("%s", ex)
+        sys.exit(4)
     blob_service = get_blob_service()
     container = blob_service.get_container_client(CONTAINER_NAME)
 
