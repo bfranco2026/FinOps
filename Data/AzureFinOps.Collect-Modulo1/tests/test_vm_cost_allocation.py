@@ -264,3 +264,17 @@ def test_inventory_later_snapshot_for_months_before_go_live():
 
 def test_inventory_none_when_no_snapshot_after_month():
     assert vca.build_period_inventory("202612", *snap([date(2026, 11, 18)])) is None
+
+
+@pytest.mark.parametrize("value, expected", [
+    (0.1 + 0.2, "0.3000000000"),
+    (1.2345678901234567e-05, "0.0000123457"),
+    (123456.78901234567, "123456.7890123457"),
+    (0, "0E-10"),
+])
+def test_money_fits_decimal_38_10(value, expected):
+    """Valores gravados em colunas decimal(38,10) nunca passam de 10 casas (senao o pyodbc recusa)."""
+    from decimal import Decimal
+    d = vca._money(value)
+    assert d == Decimal(expected)
+    assert -d.as_tuple().exponent <= 10

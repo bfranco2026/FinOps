@@ -592,6 +592,15 @@ def _none(v):
     return v
 
 
+_MONEY_SCALE = Decimal("1e-10")
+
+
+def _money(v) -> Decimal:
+    """Valor para as colunas decimal(38,10). Com fast_executemany o pyodbc recusa um Decimal com mais de 10 casas
+    ("Converting decimal loses precision") em vez de arredondar, e repr() de um float pode ter ate 17 digitos."""
+    return Decimal(repr(float(v))).quantize(_MONEY_SCALE)
+
+
 def write_result(conn, period: str, status: str, message: Optional[str], closure: ClosureCheck,
                  inv: Optional[PeriodInventory], res: Optional[AllocationResult]) -> None:
     """Regrava o periodo inteiro numa transacao."""
@@ -609,12 +618,12 @@ def write_result(conn, period: str, status: str, message: Optional[str], closure
             cur.executemany(
                 "INSERT INTO cost.VmCostAllocation (BillingPeriod, VmResourceId, Category, ResourceId, ResourceName, Cost, Note) VALUES (?,?,?,?,?,?,?)",
                 [(period, r.VmResourceId, r.Category, _none(r.ResourceId), _none(r.ResourceName)[:512] if _none(r.ResourceName) else None,
-                  Decimal(repr(r.Cost)), _none(r.Note)) for r in res.allocations.itertuples()])
+                  _money(r.Cost), _none(r.Note)) for r in res.allocations.itertuples()])
         if not res.unallocated.empty:
             cur.executemany(
                 "INSERT INTO cost.VmCostUnallocated (BillingPeriod, Reason, SubscriptionName, ResourceType, ResourceName, Cost) VALUES (?,?,?,?,?,?)",
                 [(period, r.Reason, _none(r.SubscriptionName), _none(r.ResourceType), _none(r.ResourceName),
-                  Decimal(repr(float(r.Cost)))) for r in res.unallocated.itertuples()])
+                  _money(r.Cost)) for r in res.unallocated.itertuples()])
     cur.execute("""
         INSERT INTO cost.VmCostPeriodSummary
             (BillingPeriod, Status, TotalBilled, Allocated, Unallocated, Difference, VmCount,
@@ -623,10 +632,10 @@ def write_result(conn, period: str, status: str, message: Optional[str], closure
         VALUES (?,?,?,?,?,?,?,?,SYSUTCDATETIME(),?,?,?,?,?,?)
     """,
         period, status,
-        Decimal(repr(res.total_billed)) if res else Decimal(0),
-        Decimal(repr(res.allocated_total)) if res else Decimal(0),
-        Decimal(repr(res.unallocated_total)) if res else Decimal(0),
-        Decimal(repr(res.difference)) if res else Decimal(0),
+        _money(res.total_billed) if res else _money(0),
+        _money(res.allocated_total) if res else _money(0),
+        _money(res.unallocated_total) if res else _money(0),
+        _money(res.difference) if res else _money(0),
         len(res.vms) if res else 0,
         close_date(period),
         json.dumps(closure.source_runs),
