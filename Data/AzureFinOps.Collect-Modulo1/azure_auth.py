@@ -10,7 +10,7 @@
 #
 # Desenvolvimento (sem FINOPS_KEYVAULT_URI): DefaultAzureCredential (az login), como antes.
 #
-# Ver Docs/Plano_Modernizacao_Seguranca.md e deploy/DEPLOY.md.
+# Ver Docs/Arquitetura.md (Seguranca) e deploy/DEPLOY.md.
 # =============================================================================
 
 import logging

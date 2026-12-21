@@ -76,7 +76,7 @@ COMMITMENT_TABLE = "cost.AzureCommitment"
 RESERVATIONS_API_VERSION = os.getenv("RESERVATIONS_API_VERSION", "2022-11-01")
 SAVINGS_PLANS_API_VERSION = os.getenv("SAVINGS_PLANS_API_VERSION", "2022-11-01")
 
-# Modulo Custo por VM (ver Docs/Plano_Dashboard_Custo_por_VM.md)
+# Modulo Custo por VM (ver Docs/Metodologia_Custo_por_VM.md)
 VM_COST_ENABLED = os.getenv("VM_COST_ENABLED", "1") == "1"
 VM_COST_SUBSCRIPTIONS = [
     part.strip()

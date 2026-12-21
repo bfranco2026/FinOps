@@ -1,7 +1,7 @@
 namespace AzureFinOps.Application.VmCosts.Models;
 
 /// <summary>
-/// Natureza do valor de uma categoria (ver Docs/Plano_Dashboard_Custo_por_VM.md, secao 1.1).
+/// Natureza do valor de uma categoria (ver Docs/Metodologia_Custo_por_VM.md, "Regras de alocacao").
 /// </summary>
 public static class VmCostBasis
 {

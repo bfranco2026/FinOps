@@ -9,7 +9,7 @@
   3. Copia o pacote com robocopy /MIR, PRESERVANDO .env, .venv e logs do servidor.
   4. Atualiza as dependencias (pip install -r requirements.txt) na .venv do servidor.
   5. Habilita a task de novo.
-  A primeira instalacao (criar .venv, .env e a task) e feita com install-collector-task.ps1 (DEPLOY.md, secao 7).
+  A primeira instalacao (criar .venv, .env e a task) e feita com install-collector-task.ps1 (DEPLOY.md, secao 8.4).
 
 .EXAMPLE
   .\deploy\scripts\deploy-collector.ps1
@@ -34,7 +34,7 @@ $unc = "\\$Server\" + ($CollectorPath -replace '^([A-Za-z]):', '$1$')
 Invoke-Command -ComputerName $Server -ArgumentList $CollectorPath, $TaskName -ScriptBlock {
     param($path, $task)
     if (-not (Test-Path (Join-Path $path '.venv\Scripts\python.exe'))) {
-        throw "Coletor nao instalado em $path (sem .venv). Use install-collector-task.ps1 (DEPLOY.md, secao 7)."
+        throw "Coletor nao instalado em $path (sem .venv). Use install-collector-task.ps1 (DEPLOY.md, secao 8.4)."
     }
     if (-not (Test-Path (Join-Path $path '.env'))) { throw "Arquivo .env nao encontrado em $path." }
     Get-ScheduledTask -TaskName $task | Out-Null      # falha se a task nao existir
@@ -76,4 +76,4 @@ finally {
     }
 }
 Get-Content (Join-Path $unc 'version.txt') | Write-Host
-Write-Host "Coletor atualizado. Para testar agora: Invoke-Command -ComputerName $Server { Start-ScheduledTask -TaskName '$TaskName' } e leia o log (UPDATE.md, 3.2)." -ForegroundColor Green
+Write-Host "Coletor atualizado. Para testar agora: Invoke-Command -ComputerName $Server { Start-ScheduledTask -TaskName '$TaskName' } e leia o log (UPDATE.md, 4.1)." -ForegroundColor Green

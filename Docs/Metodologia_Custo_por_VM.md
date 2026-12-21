@@ -54,7 +54,7 @@ Nas categorias de rateio por critério, o **total** da categoria é exato (é o 
 
 **Por que a reserva precisa de regra própria:** nos exports, o uso coberto por reserva vem com `EffectiveCost = 0`, ou seja, sem amortização. O custo da reserva só aparece nas linhas de compra (`Purchase`), que vêm no export `swmintl-focus-cost`. As compras são cobradas na data de aniversário de cada ordem, não no dia 1. Esse é um dos motivos para mostrar só meses fechados.
 
-**Ordens de reserva com uso e sem compra no mês:** a ordem cobriu horas de VMs, mas a compra não foi cobrada no mês (por exemplo, pagamento antecipado ou cobrança em outro período). Nenhum custo é estimado para essas ordens. Elas aparecem como **alerta** no Summary.
+**Ordens de reserva com uso e sem compra no mês:** a ordem cobriu horas de VMs, mas a compra não foi cobrada no mês. Casos vistos: a reserva terminou e as últimas horas caíram depois da última cobrança; ou a reserva (escopo *Shared*) é paga por uma subscription fora dos 5 exports, e então nenhuma compra aparece em mês nenhum. Nenhum custo é estimado para essas ordens: as VMs cobertas ficam mais baratas do que custam. Elas aparecem como **alerta** no Summary.
 
 ## Não alocado: motivos
 

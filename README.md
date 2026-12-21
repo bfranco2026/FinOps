@@ -1,82 +1,46 @@
-# AzureFinOps Project
+# FinOps
 
-AzureFinOps is an internal cost management platform to ingest Azure FOCUS exports, persist normalized data in SQL Server, expose secure REST APIs, and deliver dashboards for FinOps analysis.
+Plataforma interna de custos Azure da SWM. Carrega os exports FOCUS do Cost Management, o inventário e as reservas
+num banco SQL Server e os mostra em dashboards web: custo mensal e forecast, custo por categoria, Azure Hybrid Benefit,
+reservas e custo por VM.
 
-## Current Status
+Produção: `https://finops.swmintl.com` (servidor `pir-app-iis01`, banco `FinOps` em `pir-sql-db01`).
 
-- Module 0 (Data foundation): implemented and validated with EF Core migrations and SQL programmability.
-- Module 1 (Collection/ingestion): implemented and validated with operational runbook.
-- Module 2 (Backend API): implemented and expanded with Azure forecast endpoints and IIS publishing flow.
-- Module 3 (Main dashboard): implemented with Angular, ECharts, KPI cards, subscription filter, and forecast integration.
-- Module 4 (Category dashboard): implemented with category filters, chart, top resources, and URL state persistence.
-- Module 5 (Advisor dashboard): implemented as the first advanced dashboard extension.
-- Module 6 (Comparative dashboards): in continuous evolution, with the base structure in place.
-- Module 7 (Reservations / Savings Plans): implemented and available through the backend and dedicated frontend dashboard.
-- Module 8+ (Advanced operations, reports, and administration): planned.
+## Repositório
 
-## Repository Structure
+| Pasta | Conteúdo |
+|---|---|
+| `Backend/` | API .NET 8 |
+| `Frontend/` | Dashboards Angular |
+| `Data/AzureFinOps.Data-Modulo0/` | Banco: modelo EF Core, migrations, views e procedures |
+| `Data/AzureFinOps.Collect-Modulo1/` | Coletor Python (task diária) |
+| `deploy/` | Instalação, atualização e scripts |
+| `Docs/` | Documentação do projeto |
 
-- Backend/: ASP.NET Core API solution (Module 2)
-- Data/AzureFinOps.Data-Modulo0/: EF Core data model, migrations, SQL artifacts (Module 0)
-- Data/AzureFinOps.Collect-Modulo1/: Python collector and operational scripts (Module 1)
-- Docs/: implementation plans, test plans, and architecture notes
+## Documentação
 
-## Standard Stack
+| Documento | Para quê |
+|---|---|
+| [Docs/Arquitetura.md](Docs/Arquitetura.md) | Visão geral, dashboards, segurança, roadmap |
+| [Docs/Banco.md](Docs/Banco.md) | Schema `cost`, regra de carga, classificação, migrations |
+| [Docs/Coletor.md](Docs/Coletor.md) | O que o coletor faz, variáveis, operação e recarga |
+| [Docs/API.md](Docs/API.md) | Endpoints e execução local da API |
+| [Docs/Frontend.md](Docs/Frontend.md) | Estrutura e padrões dos dashboards |
+| [Docs/Metodologia_Custo_por_VM.md](Docs/Metodologia_Custo_por_VM.md) | Regras do dashboard VM Cost |
+| [deploy/UPDATE_SUM.md](deploy/UPDATE_SUM.md) | **Atualizar produção** (só os comandos) |
+| [deploy/UPDATE.md](deploy/UPDATE.md) | Atualização em detalhe, rollback e erros comuns |
+| [deploy/DEPLOY.md](deploy/DEPLOY.md) | Instalação do zero |
+| [deploy/FinOps Server.md](deploy/FinOps%20Server.md) | Diagrama do servidor |
 
-- Database: SQL Server
-- Backend: ASP.NET Core (.NET 8)
-- Frontend: Angular + TypeScript (Modules 3 and 4 delivered)
-- Hosting: Windows Server + IIS
-- Authentication: Active Directory / Windows Authentication
+## Rodar no PC
 
-## Module Documentation
+Requer .NET 8 SDK, Node.js 22 LTS, Python 3.10+ e um SQL Server de teste. Use um terminal **fora do VS Code** para o
+`dotnet` (o terminal dele causa o erro `MSB4062`).
 
-- Module implementation map: Docs/Implemntação_por_modulos.md
-- Phase 1 test plan: Docs/TestPlan_phase1.md
-- Phase 2 test plan: Docs/TestPlan_phase2.md
-- Data module guide: Data/AzureFinOps.Data-Modulo0/README.md
-- Collection module guide: Data/AzureFinOps.Collect-Modulo1/Readme.md
-- Backend module guide: Backend/README.md
-- Frontend module guide: Frontend/README.md
-- Category dashboard guide: Frontend/Docs/CATEGORY_DASHBOARD.md
-- Reservations dashboard: implemented in the Angular route /reservations-dashboard and backed by /api/v1/commitments endpoints
+```powershell
+dotnet test Backend\AzureFinOps.Backend.sln                                   # API
+dotnet run --project Backend\AzureFinOps.Api\AzureFinOps.Api.csproj           # http://localhost:5134
+cd Frontend; npm install; npm start                                           # http://localhost:4200
+```
 
-## Build and Run
-
-Data module:
-- dotnet build Data/AzureFinOps.Data-Modulo0/AzureFinOps.Data.csproj
-
-Backend module:
-- dotnet build Backend/AzureFinOps.Backend.sln
-- dotnet run --project Backend/AzureFinOps.Api/AzureFinOps.Api.csproj
-
-Collection module:
-- run Data/AzureFinOps.Collect-Modulo1/run_collect.ps1 with configured env/venv
-
-## Deployment Notes
-
-**Install / update guides: [deploy/](deploy/)** — [DEPLOY.md](deploy/DEPLOY.md) (clean install), [UPDATE.md](deploy/UPDATE.md) (updates, rollback), [UPDATE_SUM.md](deploy/UPDATE_SUM.md) (command cheat sheet), [FinOps Server.md](deploy/FinOps%20Server.md) (server layout). Scripts in `deploy/scripts`.
-
-- SQL schema is managed by EF Core migrations and generated schema.sql.
-- The production web.config lives only on the server (template: `deploy/iis/web.config.template`); deploys never overwrite it.
-- Production connection strings and secrets must be provided via secure configuration (not source control).
-
-## Recent Updates (2026-09)
-
-Backend:
-- Added Reservations/Savings Plans commitment support via `CommitmentsController` and `ICommitmentQueryService`.
-- Implemented commitment dashboard endpoints: `/api/v1/commitments`, `/api/v1/commitments/resources`, and `/api/v1/commitments/uncovered-resources`.
-- Added SQL coverage and utilization views for commitment analysis: `vw_CommitmentCoverage`, `vw_CommitmentUtilization`, and `vw_UncoveredComputeResources`.
-- Completed final classification rules for Reservations, VM scope, and Network family in `cost.vw_ResourceCategoryCost` and kept EF migrations aligned with the live database.
-
-Frontend:
-- Implemented dedicated Reservations dashboard route `/reservations-dashboard` with filters, KPI cards, commitment utilization bars, and uncovered-resource views.
-- Added commitment insight drill-down to show which resources consume each reservation or savings plan benefit.
-- Kept the dashboard aligned with the same shell and UX patterns used by the main cost and category screens.
-
-Validation:
-- `dotnet ef database update`: passed.
-- `dotnet ef migrations script --idempotent --output ./schema.sql`: passed and generated deployment SQL artifact.
-- Reservation and VM classification validation against FinOpsTest database: passed for live sample data.
-
-
+Detalhes em [Docs/API.md](Docs/API.md), [Docs/Frontend.md](Docs/Frontend.md) e [Docs/Coletor.md](Docs/Coletor.md).

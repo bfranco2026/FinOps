@@ -2,7 +2,7 @@
 
 ```
                          Usuários do domínio (navegador)
-                                     │  https://finops.swmintl.com (443, SNI; o http 80 só redireciona)
+                                     │  https://finops.swmintl.com (443, SNI; o http 8080 só redireciona)
                                      │  Windows auth (Kerberos, SPN HTTP/finops.swmintl.com na gMSA)
                                      ▼
  ┌──────────────────────────── pir-app-iis01 (Azure Arc) ─────────────────────────┐

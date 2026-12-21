@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   Executar na maquina de build, depois de build-release.ps1. Requer PowerShell remoting para o servidor
-  (Invoke-Command) e acesso ao compartilhamento administrativo (\\servidor\c$). Sem remoting, siga os
-  comandos manuais de deploy\UPDATE.md, secao 4.
+  (Invoke-Command) e acesso ao compartilhamento administrativo (\\servidor\c$). Sem remoting, faca a copia
+  com robocopy a partir do proprio servidor.
 
   Completo (padrao):
     1. Para o site e o app pool (somente os do FinOps; nada de iisreset).
@@ -82,4 +82,4 @@ finally {
     }
 }
 Get-Content (Join-Path $unc 'version.txt') | Write-Host
-Write-Host 'API + frontend atualizados. Confira /healthz e abra o site com Ctrl+F5 (deploy\UPDATE.md, 4.3).' -ForegroundColor Green
+Write-Host 'API + frontend atualizados. Confira /healthz e abra o site com Ctrl+F5 (deploy\UPDATE.md, 5.1).' -ForegroundColor Green

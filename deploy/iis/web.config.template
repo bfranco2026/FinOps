@@ -11,7 +11,8 @@
   Em Production a API NAO inicia se encontrar AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, senha na
   connection string ou KeyVault__Uri vazio.
 
-  Copie para C:\inetpub\FinOps\web.config e troque o REPLACE_WITH_SUBSCRIPTION_ID. Essa copia e a do servidor:
+  Copie para C:\inetpub\FinOps\web.config, troque o REPLACE_WITH_SUBSCRIPTION_ID e a lista de usuarios do bloco
+  <authorization> (sem ela, qualquer usuario do dominio entra: a API so exige login). Essa copia e a do servidor:
   as atualizacoes nunca a sobrescrevem (deploy-api.ps1 usa /XF web.config appsettings*.json).
 
   A autenticacao Windows NAO e configurada aqui: o IIS bloqueia essas secoes fora do applicationHost.config e um
@@ -41,6 +42,12 @@
 
       <security>
         <requestFiltering removeServerHeader="true" />
+        <!-- Quem acessa o site: uma linha por usuario (users=) ou grupo do AD (roles=). Requer o recurso
+             Web-Url-Auth do IIS (DEPLOY.md 5.1). -->
+        <authorization>
+          <remove users="*" roles="" verbs="" />
+          <add accessType="Allow" users="SWMINTL\REPLACE_WITH_USER" />
+        </authorization>
       </security>
 
       <httpProtocol>

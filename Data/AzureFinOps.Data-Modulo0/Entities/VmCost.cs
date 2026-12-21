@@ -1,7 +1,7 @@
 namespace AzureFinOps.Data.Entities;
 
 // =============================================================================
-// Modulo Custo por VM (ver Docs/Plano_Dashboard_Custo_por_VM.md)
+// Modulo Custo por VM (ver Docs/Metodologia_Custo_por_VM.md)
 //
 // Snapshots diarios do inventario de VM (Resource Graph) e resultado da
 // alocacao mensal de custo por VM. Todas as tabelas sao novas: nenhuma tabela

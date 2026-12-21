@@ -2,7 +2,7 @@
 # =============================================================================
 # vm_cost_allocation.py
 # -----------------------------------------------------------------------------
-# Modulo Custo por VM (ver FinOps/Docs/Plano_Dashboard_Custo_por_VM.md).
+# Modulo Custo por VM (ver Docs/Metodologia_Custo_por_VM.md).
 #
 # Porta das secoes 1 a 6 de VMInventory/build_vm_cost_report.py: aloca o custo
 # FOCUS de um mes CONSOLIDADO por VM, em 11 categorias, e o que sobra vai para
@@ -657,7 +657,7 @@ def compute_period(conn, period: str, today: date) -> str:
     missing = missing_vm_cost_columns(conn, period)
     if missing:
         msg = (f"{missing} blob(s) da CostFact carregados sem ConsumedQuantity/SkuMeter. "
-               "Executar a recarga do periodo (PRODUCAO_COLETA.md secao 10.3).")
+               "Executar a recarga do periodo (Docs/Coletor.md, "Recarregar um mes").")
         write_result(conn, period, STATUS_INCONSISTENT, msg, closure, None, None)
         log.error("Custo por VM %s: %s", period, msg)
         return STATUS_INCONSISTENT
