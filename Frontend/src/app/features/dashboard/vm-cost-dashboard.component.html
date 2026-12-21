@@ -56,20 +56,6 @@
           <h2 id="vmCostSummaryTitle" class="text-lg font-semibold">Summary · {{ periodLabel(selectedPeriod()) }}</h2>
           <span class="text-xs text-[var(--color-text-muted)]">Month overview (all subscriptions).</span>
         </div>
-        <div class="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            class="primary-btn"
-            (click)="exportSummaryCsv()"
-            [disabled]="summaryExporting() || !summary()"
-            [attr.aria-busy]="summaryExporting()"
-          >
-            {{ summaryExporting() ? 'Exporting...' : 'Export CSV' }}
-          </button>
-          @if (summaryExportError(); as exportError) {
-          <span class="text-xs text-[var(--color-danger)]" role="alert">{{ exportError }}</span>
-          }
-        </div>
       </header>
 
       @if (summaryError(); as error) {

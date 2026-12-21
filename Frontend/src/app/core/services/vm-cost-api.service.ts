@@ -48,13 +48,6 @@ export class VmCostApiService {
     return this.httpClient.get<VmCostHistoryPoint[]>(`${this.basePath}/vm-history`, { params });
   }
 
-  downloadSummaryCsv(billingPeriod: string): Observable<CsvDownload> {
-    const params = new HttpParams().set('billingPeriod', billingPeriod);
-    return this.httpClient
-      .get(`${this.basePath}/summary/export.csv`, { params, responseType: 'blob', observe: 'response' })
-      .pipe(map((response) => this.toDownload(response, `vm-cost-summary-${billingPeriod}.csv`)));
-  }
-
   /** Exports the Cost_per_VM view honoring the current filters and sort (no paging). */
   downloadPerVmCsv(query: VmCostPerVmQuery): Observable<CsvDownload> {
     const params = this.createPerVmFilterParams(query);

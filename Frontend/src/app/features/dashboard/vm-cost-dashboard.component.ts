@@ -161,8 +161,6 @@ export class VmCostDashboardComponent {
   readonly summary = signal<VmCostSummary | null>(null);
   readonly summaryLoading = signal(false);
   readonly summaryError = signal<string | null>(null);
-  readonly summaryExporting = signal(false);
-  readonly summaryExportError = signal<string | null>(null);
 
   readonly differenceOk = computed(() => {
     const totals = this.summary()?.totals;
@@ -414,19 +412,6 @@ export class VmCostDashboardComponent {
   }
 
   // Exports ---------------------------------------------------------------------------
-  exportSummaryCsv(): void {
-    const billingPeriod = this.selectedPeriod();
-    if (!billingPeriod || this.summaryExporting()) {
-      return;
-    }
-
-    this.runDownload(
-      this.vmCostApi.downloadSummaryCsv(billingPeriod),
-      this.summaryExporting,
-      this.summaryExportError,
-    );
-  }
-
   exportPerVmCsv(): void {
     const query = this.perVmQuery();
     if (!query || this.perVmExporting()) {
@@ -595,7 +580,6 @@ export class VmCostDashboardComponent {
     this.summarySubscription?.unsubscribe();
     this.summaryLoading.set(true);
     this.summaryError.set(null);
-    this.summaryExportError.set(null);
 
     this.summarySubscription = this.vmCostApi.getSummary(billingPeriod).subscribe({
       next: (summary) => {

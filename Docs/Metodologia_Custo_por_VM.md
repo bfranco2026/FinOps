@@ -89,7 +89,7 @@ Todas as diferenças servem para que nenhum custo desapareça. Nos dados de ago�
 
 ## Exportação CSV
 
-- `Cost_per_VM_<yyyy-MM>.csv` e `VM_Cost_Summary_<yyyy-MM>.csv`.
+- `Cost_per_VM_<yyyy-MM>.csv`, pelo botão *Export CSV* da tabela Cost_per_VM. O resumo do mês (`VM_Cost_Summary_<yyyy-MM>.csv`) não tem botão na tela; continua disponível pela API (`/api/v1/vm-costs/summary/export.csv?billingPeriod=AAAAMM`).
 - UTF-8 com BOM, separador `,` e ponto decimal (padrão en-US, como os dashboards): abre direto no Excel em inglês. Num Excel em pt-BR, use *Dados > De Texto/CSV* e escolha a origem *Inglês (Estados Unidos)*.
 - Valores com 6 casas decimais, como no Excel do VMInventory.
 - O CSV da Cost_per_VM respeita os filtros da tela.
